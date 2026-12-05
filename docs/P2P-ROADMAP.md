@@ -79,3 +79,10 @@ Install identical registry-adding mods on every prospective host/guest. Forge
 registry rejection is intentional and is not suppressed. No backend migration
 required. The exact mod intercepting reconnect is not proven by the logs; retest
 with the original modpack after the build passes.
+
+CI note: run 47577531111 compiled production and test Java successfully, but
+JUnit discovery of SharedWorldConnectorTest failed on the remapped Forge
+IForgeMinecraft class's original SHA-384 signature. The headless workflow now
+runs the pure JoinTargetValidation and tracker regression tests; the existing
+client-dependent connector test remains in source for a client-capable harness.
+No runtime signature checks were disabled. Real reconnect testing is required.

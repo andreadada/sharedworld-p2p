@@ -23,4 +23,10 @@ class JoinTargetValidationTest {
         assertFalse(JoinTargetValidation.isE4mcDomain("e4mc.link.example.com"));
         assertFalse(JoinTargetValidation.isE4mcDomain("IMPD-4PY6-RQZQ"));
     }
+
+    @Test void requireValidRejectsMalformedEndpointBeforeAnyConnectionCanStart() {
+        for (String invalid : new String[]{null, "", " ", ":25565", "https://example.org", "host:99999"}) {
+            assertThrows(IllegalArgumentException.class, () -> JoinTargetValidation.requireValid(invalid));
+        }
+    }
 }
