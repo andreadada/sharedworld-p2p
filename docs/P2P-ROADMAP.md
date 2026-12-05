@@ -66,3 +66,16 @@ No-change status polling does not announce a transfer. The HUD is Forge-specific
 On an r2-default server, the create wizard offers local server storage,
 Google Drive (requires operator OAuth configuration), and linked S3 per world.
 This preserves existing Drive/S3 world bindings; no automatic migration occurs.
+
+## Multiplayer compatibility hotfix (Forge 1.20.1)
+Two supplied gameplay logs show missing Atmospherics particle registry entries
+and repeated attempts to connect to an empty host after a successful handoff.
+The client validates join endpoints before vanilla parsing, logs the endpoint
+and runtime epoch, and restricts e4mc clipboard fallback to e4mc domains without
+overwriting a captured assignment. Forge 1.20.1 now exposes the real endpoint in
+ServerData.ip to reconnect mods. This may change per-server map/cache grouping
+for mods using that field (including Xaero); existing map data is not deleted.
+Install identical registry-adding mods on every prospective host/guest. Forge
+registry rejection is intentional and is not suppressed. No backend migration
+required. The exact mod intercepting reconnect is not proven by the logs; retest
+with the original modpack after the build passes.

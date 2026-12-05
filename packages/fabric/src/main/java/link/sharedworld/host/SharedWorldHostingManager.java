@@ -518,7 +518,7 @@ public final class SharedWorldHostingManager {
             return false;
         }
         String joinTarget = E4mcDomainTracker.currentJoinTarget();
-        if (joinTarget != null && !joinTarget.isBlank()) {
+        if (link.sharedworld.integration.JoinTargetValidation.isValid(joinTarget)) {
             this.publishedJoinTarget = joinTarget;
             this.lastHeartbeatAt = 0L;
             this.lastHeartbeatAttemptAt = 0L;

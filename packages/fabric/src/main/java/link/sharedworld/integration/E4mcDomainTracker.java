@@ -12,7 +12,7 @@ public final class E4mcDomainTracker {
     private E4mcDomainTracker() {
     }
 
-    public static void clear() {
+    public static synchronized void clear() {
         currentJoinTarget = null;
         pendingSuppressedMessageTarget = null;
         pinned = false;
@@ -27,8 +27,8 @@ public final class E4mcDomainTracker {
      * running e4mc tunnel (its mixin capture or chat message) can never
      * overwrite it. Cleared with {@link #clear()}.
      */
-    public static void pinJoinTarget(String joinTarget) {
-        if (joinTarget == null || joinTarget.isBlank()) {
+    public static synchronized void pinJoinTarget(String joinTarget) {
+        if (!JoinTargetValidation.isValid(joinTarget)) {
             return;
         }
         currentJoinTarget = joinTarget.trim();
@@ -36,20 +36,22 @@ public final class E4mcDomainTracker {
         pinned = true;
     }
 
-    public static void captureAssignedDomain(String joinTarget) {
-        if (pinned || joinTarget == null || joinTarget.isBlank()) {
+    public static synchronized void captureAssignedDomain(String joinTarget) {
+        if (pinned || !JoinTargetValidation.isValid(joinTarget)) {
             return;
         }
         currentJoinTarget = joinTarget.trim();
         pendingSuppressedMessageTarget = currentJoinTarget;
     }
 
-    public static void observeMessage(Component message) {
-        if (pinned) {
+    public static synchronized void observeMessage(Component message) {
+        // Chat is only a fallback for older e4mc builds. Never let unrelated
+        // COPY_TO_CLIPBOARD messages replace an authoritative tunnel assignment.
+        if (pinned || currentJoinTarget != null) {
             return;
         }
         String discovered = findCopyToClipboardValue(message);
-        if (discovered != null && !discovered.isBlank()) {
+        if (JoinTargetValidation.isE4mcDomain(discovered)) {
             currentJoinTarget = discovered.trim();
         }
     }
@@ -67,7 +69,7 @@ public final class E4mcDomainTracker {
         return false;
     }
 
-    public static boolean shouldSuppressMessage(Component message) {
+    public static synchronized boolean shouldSuppressMessage(Component message) {
         String pending = pendingSuppressedMessageTarget;
         if (pending == null || pending.isBlank()) {
             return false;

@@ -31,7 +31,7 @@ jobs:
       - name: Forge 1.20.1 targeted tests and jar
         working-directory: packages/fabric/forge
         run: |
-          bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 test --tests 'link.sharedworld.sync.SharedWorldPackTest' --tests 'link.sharedworld.sync.SafeWorldPathTest' --tests 'link.sharedworld.sync.ArtifactDeltaEngine*Test' --tests 'link.sharedworld.sync.VerifiedPackCacheTest' --tests 'link.sharedworld.sync.PeerPackTransportTest' --tests 'link.sharedworld.sync.WorldSyncCoordinator*Test' --tests 'link.sharedworld.screen.SharedWorldCreateFlowTest' --tests 'link.sharedworld.screen.CreateWizardModelTest'
+          bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 test --tests 'link.sharedworld.integration.SharedWorldConnectorTest' --tests 'link.sharedworld.integration.E4mcDomainTrackerTest' --tests 'link.sharedworld.integration.JoinTargetValidationTest' --tests 'link.sharedworld.sync.SharedWorldPackTest' --tests 'link.sharedworld.sync.SafeWorldPathTest' --tests 'link.sharedworld.sync.ArtifactDeltaEngine*Test' --tests 'link.sharedworld.sync.VerifiedPackCacheTest' --tests 'link.sharedworld.sync.PeerPackTransportTest' --tests 'link.sharedworld.sync.WorldSyncCoordinator*Test' --tests 'link.sharedworld.screen.SharedWorldCreateFlowTest' --tests 'link.sharedworld.screen.CreateWizardModelTest'
           bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 build -x test
       - uses: actions/upload-artifact@v4
         if: always()

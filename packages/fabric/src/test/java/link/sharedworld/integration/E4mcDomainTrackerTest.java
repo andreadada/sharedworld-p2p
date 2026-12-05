@@ -34,9 +34,9 @@ final class E4mcDomainTrackerTest {
 
     @Test
     void interceptObservesClipboardTargetsFromOrdinaryMessages() {
-        assertFalse(E4mcDomainTracker.interceptMessage(clipboardMessage("relay.example.org")),
+        assertFalse(E4mcDomainTracker.interceptMessage(clipboardMessage("relay.eu.e4mc.link")),
                 "nothing pending, so the message must pass through");
-        assertEquals("relay.example.org", E4mcDomainTracker.currentJoinTarget());
+        assertEquals("relay.eu.e4mc.link", E4mcDomainTracker.currentJoinTarget());
     }
 
     @Test
@@ -66,5 +66,22 @@ final class E4mcDomainTrackerTest {
         assertEquals(null, E4mcDomainTracker.currentJoinTarget());
         E4mcDomainTracker.captureAssignedDomain("play.example.net");
         assertEquals("play.example.net", E4mcDomainTracker.currentJoinTarget());
+    }
+
+    @Test
+    void unrelatedClipboardNeverBecomesEndpoint() {
+        E4mcDomainTracker.observeMessage(clipboardMessage("IMPD-4PY6-RQZQ"));
+        E4mcDomainTracker.observeMessage(clipboardMessage("https://example.org"));
+        assertEquals(null, E4mcDomainTracker.currentJoinTarget());
+        E4mcDomainTracker.captureAssignedDomain("new-host.de.e4mc.link");
+        E4mcDomainTracker.observeMessage(clipboardMessage("stale-host.eu.e4mc.link"));
+        assertEquals("new-host.de.e4mc.link", E4mcDomainTracker.currentJoinTarget());
+    }
+
+    @Test
+    void invalidAssignmentCannotReplaceValidEndpoint() {
+        E4mcDomainTracker.captureAssignedDomain("new-host.de.e4mc.link");
+        E4mcDomainTracker.captureAssignedDomain(":25565");
+        assertEquals("new-host.de.e4mc.link", E4mcDomainTracker.currentJoinTarget());
     }
 }

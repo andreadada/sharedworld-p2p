@@ -13,12 +13,16 @@ public final class ConnectCompat {
     }
 
     public static void startConnecting(Screen parent, Minecraft minecraft, String target, String worldId, String worldName) {
-        ServerAddress address = ServerAddress.parseString(target);
-        // The address resolves and connects; ServerData only names the session
-        // for Minecraft and for mods keying per-server data, so it gets the
-        // stable per-world identity instead of the changing join target.
+        String endpoint = link.sharedworld.integration.JoinTargetValidation.requireValid(target);
+        ServerAddress address = ServerAddress.parseString(endpoint);
+        if (address.getHost().isBlank()) {
+            throw new IllegalArgumentException("SharedWorld received an invalid Minecraft server address. Reopen the world list and retry.");
+        }
+        // Forge modpacks may reconstruct the connection from ServerData.ip
+        // during reconnect. Keep the stable label, but never put a synthetic
+        // non-routable world identity in the actual endpoint field.
         String identity = SharedWorldJoinIdentity.serverAddress(worldId);
-        ServerData serverData = new ServerData(identity, identity, false);
+        ServerData serverData = new ServerData(identity, endpoint, false);
         ConnectScreen.startConnecting(parent, minecraft, address, serverData, false);
     }
 }
