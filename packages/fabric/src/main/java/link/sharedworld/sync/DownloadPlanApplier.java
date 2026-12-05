@@ -463,6 +463,24 @@ final class DownloadPlanApplier {
             String deltaTransferMode,
             int fileIndex
     ) throws IOException, InterruptedException {
+        // A server plan may request an older pack again (restore, a failed
+        // apply, or a stale baseline). The manifest hash is authoritative;
+        // a verified local copy avoids downloading the entire delta chain.
+        VerifiedPackCache cache = new VerifiedPackCache(this.worldStore.worldContainer(this.worldId).resolve("verified-pack-cache"));
+        Path reused = Files.createTempFile(this.worldStore.worldContainer(this.worldId), "pack-artifact-", ".part");
+        try {
+            if (cache.copyVerified(download.hash(), baselineFile, reused)
+                    || cache.restore(download.hash(), reused)) {
+                reportFileTransfer(fileIndex, 0L, this.downloadFileSizes[fileIndex], this.downloadFileSizes[fileIndex]);
+                Path result = reused;
+                reused = null;
+                return result;
+            }
+        } finally {
+            if (reused != null) {
+                Files.deleteIfExists(reused);
+            }
+        }
         Path currentBase = null;
         long fileTransferred = 0L;
 
@@ -493,7 +511,9 @@ final class DownloadPlanApplier {
                         Files.deleteIfExists(patchedFile);
                         throw applyFailure;
                     }
-                    if (currentBase != null && !currentBase.equals(baseFile)) {
+                    // currentBase is owned by this chain, even when it was
+                    // used as the delta base. Never delete an external baseline.
+                    if (currentBase != null) {
                         Files.deleteIfExists(currentBase);
                     }
                     currentBase = patchedFile;
@@ -515,6 +535,7 @@ final class DownloadPlanApplier {
         if (currentBase == null) {
             throw new IOException("SharedWorld grouped artifact download plan did not produce an artifact.");
         }
+        cache.remember(download.hash(), currentBase);
         return currentBase;
         } catch (IOException | RuntimeException | InterruptedException failure) {
             // The chain cursor is always a downloaded or patched temp this walk

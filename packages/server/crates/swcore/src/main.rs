@@ -109,6 +109,9 @@ fn apply_env_overrides(config: &mut Config) {
     if let Some(v) = s("SW_MOJANG_PLAYER_CERTIFICATE_KEYS") {
         config.mojang_player_certificate_keys = Some(v);
     }
+    if let Some(v) = s("SW_MASTER_KEY_FILE") {
+        config.master_key_file = Some(PathBuf::from(v));
+    }
     if let Some(v) = s("SW_INTERNAL_API_SECRET") {
         config.internal_api_secret = Some(v);
     }

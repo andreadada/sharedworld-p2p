@@ -1,0 +1,19 @@
+services:
+  sharedworld:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment:
+      SW_PUBLIC_BASE_URL: ${SW_PUBLIC_BASE_URL:?Set your public HTTPS URL}
+      SW_ACTIVE_STORAGE_PROVIDER: ${SW_ACTIVE_STORAGE_PROVIDER:-r2}
+      SW_GOOGLE_OAUTH_CLIENT_ID: ${SW_GOOGLE_OAUTH_CLIENT_ID:-}
+      SW_GOOGLE_OAUTH_CLIENT_SECRET: ${SW_GOOGLE_OAUTH_CLIENT_SECRET:-}
+      SW_GOOGLE_OAUTH_REDIRECT_URI: ${SW_GOOGLE_OAUTH_REDIRECT_URI:-}
+      SW_MAX_ACTIVE_WORLDS: ${SW_MAX_ACTIVE_WORLDS:-20}
+    expose:
+      - "8787"
+    volumes:
+      - sharedworld-data:/data
+    restart: unless-stopped
+volumes:
+  sharedworld-data:

@@ -55,7 +55,7 @@ final class SharedWorldCreateFlow {
                 customIconBase64,
                 request.importSource(),
                 request.storageLink() == null ? null : request.storageLink().id(),
-                request.storageLink() == null,
+                request.storageLink() == null && !"r2".equals(request.linkedStorageProvider()),
                 request.linkedStorageProvider()
         );
         WorldDetailsDto createdWorld = result.world();

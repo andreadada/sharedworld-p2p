@@ -212,6 +212,18 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
                         return;
                     }
                     this.storageAccount = check.drive();
+                    // Self-hosted filesystem deployments advertise r2 as their
+                    // default provider. No external storage account is required.
+                    if ("r2".equals(check.drive().provider())) {
+                        this.linkedStorageProvider = "r2";
+                        if (this.wizard.onStorageAccountChecked(true)) {
+                            this.onStepChanged();
+                        } else {
+                            this.updateStorageBanner();
+                            this.updateButtons();
+                        }
+                        return;
+                    }
                     boolean driveHealthy = check.drive().linked() && check.drive().healthy();
                     if (driveHealthy && check.s3Healthy()
                             && this.wizard.step() == CreateWizardModel.Step.CONNECT_DRIVE) {
@@ -485,6 +497,9 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
     }
 
     private Component storageDestinationLabel() {
+        if ("r2".equals(this.linkedStorageProvider)) {
+            return Component.literal("Self-hosted storage");
+        }
         String email = null;
         if (this.wizard.storageState() == CreateWizardModel.StorageState.LINKED_THIS_RUN && this.storageLink != null) {
             email = this.storageLink.linkedAccountEmail();
