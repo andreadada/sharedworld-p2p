@@ -1252,6 +1252,9 @@ public final class SharedWorldHostingManager {
                     }
                     this.lastAutosaveAt = System.currentTimeMillis();
                     clearAutosaveError();
+                    // Tell connected guests that the host's immutable pack
+                    // baselines have caught up, even for an unchanged snapshot.
+                    link.sharedworld.sync.PeerPackTransport.announceSnapshot(context.worldId(), context.runtimeEpoch());
                     // A release that began while this save was in flight owns the
                     // phase now; stomping RELEASING back to RUNNING would tear
                     // down the finalization progress guests are watching.

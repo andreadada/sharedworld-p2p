@@ -51,6 +51,28 @@ public final class SharedWorldForgeClient {
             graphics.fill(4, y - 2, 14 + mc.font.width(state.label()), y + 10, 0x90000000);
             graphics.drawString(mc.font, state.label(), 8, y, state.color(), true);
         });
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.ScreenEvent.Init.Post event) -> {
+            if (!(event.getScreen() instanceof net.minecraft.client.gui.screens.PauseScreen)) return;
+            var session = SharedWorldClient.playSessionTracker().currentSession();
+            if (session == null) return;
+            boolean host = session.role() == link.sharedworld.SharedWorldPlaySessionTracker.SessionRole.HOST;
+            var button = net.minecraft.client.gui.components.Button.builder(
+                    net.minecraft.network.chat.Component.literal(host ? "Send world" : "Sync world"),
+                    ignored -> {
+                        if (host) {
+                            var manager = SharedWorldClient.hostingManager();
+                            boolean started = manager.requestImmediateSnapshot();
+                            Minecraft.getInstance().gui.getChat().addMessage(net.minecraft.network.chat.Component.literal(
+                                    started ? "SharedWorld: publishing snapshot for connected players."
+                                            : "SharedWorld: sync unavailable or already running."));
+                        } else {
+                            SharedWorldClient.guestCacheWarmer().requestRefresh();
+                            Minecraft.getInstance().gui.getChat().addMessage(net.minecraft.network.chat.Component.literal(
+                                    "SharedWorld: checking latest snapshot."));
+                        }
+                    }).bounds(8, 8, 104, 20).build();
+            event.addListener(button);
+        });
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent event) -> {
             if (event.phase == TickEvent.Phase.END) {
                 SharedWorldClient.onEndClientTick(Minecraft.getInstance());

@@ -104,6 +104,7 @@ public final class SharedWorldCommands {
                         boolean started = active != null && requested != null
                                 && active.worldId().equals(requested.worldId())
                                 && active.runtimeEpoch() == requested.runtimeEpoch()
+                                && manager.activeHostPlayerUuid() != null
                                 && CanonicalPlayerIdentity.sameUuid(uuid, manager.activeHostPlayerUuid())
                                 && manager.requestImmediateSnapshot();
                         server.execute(() -> {

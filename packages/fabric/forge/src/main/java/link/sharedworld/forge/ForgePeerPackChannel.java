@@ -36,7 +36,7 @@ import java.util.concurrent.*;
   */
 final class ForgePeerPackChannel {
     private static final String VERSION = "1";
-    private static final int CHUNK = 48 * 1024;
+    private static final int CHUNK = 256 * 1024;
     private static final long MAX_PACK = 96L * 1024 * 1024;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("sharedworld", "peer_pack"), () -> VERSION,
@@ -56,7 +56,10 @@ final class ForgePeerPackChannel {
                 ForgePeerPackChannel::receiveRequest, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(1, Reply.class, Reply::encode, Reply::decode,
                 ForgePeerPackChannel::receiveReply, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(2, Notice.class, Notice::encode, Notice::decode,
+                ForgePeerPackChannel::receiveNotice, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         PeerPackTransport.install(ForgePeerPackChannel::fetch);
+        PeerPackTransport.installAnnouncer(ForgePeerPackChannel::announce);
     }
 
     private record Request(UUID requestId, String world, long epoch, String pack,
@@ -76,12 +79,44 @@ final class ForgePeerPackChannel {
         static Reply decode(FriendlyByteBuf b) { return new Reply(b.readUUID(), b.readLong(), b.readByteArray(CHUNK)); }
     }
 
+    private record Notice(String world, long epoch) {
+        void encode(FriendlyByteBuf b) { b.writeUtf(world, 128); b.writeLong(epoch); }
+        static Notice decode(FriendlyByteBuf b) { return new Notice(b.readUtf(128), b.readLong()); }
+    }
+
+    private static void announce(String world, long epoch) {
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        if (server == null) return;
+        server.execute(() -> {
+            var active = SharedWorldClient.hostingManager().activeHostSession();
+            if (active == null || !world.equals(active.worldId()) || active.runtimeEpoch() != epoch) return;
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (CHANNEL.isRemotePresent(player.connection.connection)) {
+                    CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Notice(world, epoch));
+                }
+            }
+        });
+    }
+
+    private static void receiveNotice(Notice notice, java.util.function.Supplier<NetworkEvent.Context> supplier) {
+        var context = supplier.get();
+        context.enqueueWork(() -> {
+            var session = SharedWorldClient.playSessionTracker().currentSession();
+            if (session != null && session.role() == SharedWorldPlaySessionTracker.SessionRole.GUEST
+                    && notice.world.equals(session.worldId()) && notice.epoch == session.runtimeEpoch()) {
+                SharedWorldClient.guestCacheWarmer().requestRefresh();
+            }
+        });
+        context.setPacketHandled(true);
+    }
+
     private static boolean eligible(ServerPlayer player, Request request) {
-        if (player == null || !SharedWorldDevSessionBridge.isHostingSharedWorld()) return false;
+        if (player == null || player.getServer() == null || !SharedWorldDevSessionBridge.isHostingSharedWorld()) return false;
         var active = SharedWorldClient.hostingManager().activeHostSession();
         return active != null && active.worldId().equals(request.world)
                 && active.runtimeEpoch() == request.epoch
-                && SharedWorldServerIdentity.isManagedWorldServer(player.getServer())
+                && SharedWorldServerIdentity.isServerForWorkingCopy(player.getServer(),
+                   new ManagedWorldStore().workingCopy(active.worldId()))
                 && player.getServer().getPlayerList().getPlayer(player.getUUID()) == player
                 && SharedWorldDevSessionBridge.hostedMemberGrants().values().stream()
                    .anyMatch(member -> CanonicalPlayerIdentity.sameUuid(member.playerUuid(), player.getUUID().toString()));
@@ -159,7 +194,7 @@ final class ForgePeerPackChannel {
             if (session == null || session.role() != SharedWorldPlaySessionTracker.SessionRole.GUEST
                     || !world.equals(session.worldId()) || handler == null
                     || !CHANNEL.isRemotePresent(handler.getConnection())) return false;
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90);
             try (OutputStream out = Files.newOutputStream(output)) {
                 for (long offset = 0; offset < size;) {
                     if (System.nanoTime() >= deadline || mc.getConnection() != handler

@@ -13,8 +13,22 @@ public final class PeerPackTransport {
                 throws IOException, InterruptedException;
     }
     private static volatile Fetcher fetcher;
+    private static volatile java.util.function.BiConsumer<String, Long> announcer;
     private PeerPackTransport() {}
     public static void install(Fetcher implementation) { fetcher = implementation; }
+
+    public static void installAnnouncer(java.util.function.BiConsumer<String, Long> implementation) {
+        announcer = implementation;
+    }
+
+    /** Called on the client thread only, after the durable publish and local baseline refresh. */
+    public static void announceSnapshot(String worldId, long epoch) {
+        var current = announcer;
+        if (current != null) {
+            try { current.accept(worldId, epoch); }
+            catch (RuntimeException ignored) { /* Backend snapshot events remain authoritative. */ }
+        }
+    }
 
     static boolean tryFetch(String worldId, DownloadPackPlanDto pack, Path output) throws InterruptedException {
         Fetcher current = fetcher;

@@ -33,7 +33,7 @@ public final class SyncHudState {
             } else if (host.isBackgroundSaveInFlight() || host.phase() == SharedWorldHostingManager.Phase.RELEASING) {
                 next = "busy"; label = "SYNC - Publishing"; color = 0xFFFFD166;
             } else if (host.phase() == SharedWorldHostingManager.Phase.RUNNING) {
-                next = "ready"; label = "SYNC - Ready"; color = 0xFF55DD88;
+                next = "ready"; label = "SYNC"; color = 0xFF55DD88;
             } else {
                 next = "waiting"; label = "SYNC - Waiting"; color = 0xFFFFD166;
             }
@@ -44,7 +44,7 @@ public final class SyncHudState {
             } else if (warmer.hasSyncError()) {
                 next = "error"; label = "SYNC - Retry needed"; color = 0xFFFF6666;
             } else if (warmer.hasVerifiedCopy()) {
-                next = "ready"; label = "SYNC - Ready"; color = 0xFF55DD88;
+                next = "ready"; label = "SYNC"; color = 0xFF55DD88;
             } else {
                 next = "waiting"; label = "SYNC - Checking"; color = 0xFFFFD166;
             }
@@ -52,7 +52,7 @@ public final class SyncHudState {
         boolean sameSession = session.worldId().equals(world) && session.role() == role;
         if (sameSession && !next.equals(status)) {
             String notice = switch (next) {
-                case "ready" -> "SharedWorld: snapshot synchronized.";
+                case "ready" -> "SharedWorld: latest snapshot saved locally or published.";
                 case "busy" -> session.role() == SharedWorldPlaySessionTracker.SessionRole.HOST
                         ? "SharedWorld: publishing snapshot." : "SharedWorld: receiving latest world.";
                 case "error" -> "SharedWorld: synchronization needs attention; previous saves are retained.";

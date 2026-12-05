@@ -25,11 +25,13 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
     private volatile String pausedWorldId;
     private volatile boolean fetchTriggered;
     private volatile boolean failed;
+    private volatile boolean transferring;
     private volatile double fraction;
     private long nextSafetyPoll;
     private volatile long generation;
 
-    public boolean isSyncing() { return this.inFlight.get(); }
+    public boolean isSyncing() { return this.transferring; }
+    public void requestRefresh() { this.fetchTriggered = true; }
     public boolean hasVerifiedCopy() { return this.latestSnapshotId != null; }
     public boolean hasSyncError() { return this.failed; }
     public double syncFraction() { return this.fraction; }
@@ -83,6 +85,7 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
             this.activeWorldId = session.worldId();
             this.latestSnapshotId = null;
             this.failed = false;
+            this.transferring = false;
             this.generation++;
             this.fetchTriggered = true;
             this.nextSafetyPoll = 0;
@@ -155,15 +158,21 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
             this.failed = false;
             return;
         }
-        boolean complete = this.syncCoordinator.warmGuestCopy(
+        this.transferring = true;
+        boolean complete;
+        try {
+            complete = this.syncCoordinator.warmGuestCopy(
                 worldId,
                 this.hostPlayerIdentity.currentWorldPlayerUuidWithHyphens(),
                 () -> stillGuest(worldId, attempt),
                 progress -> { if (attempt == this.generation) this.fraction = progress.fraction(); }
-        );
+            );
+        } finally {
+            if (attempt == this.generation) this.transferring = false;
+        }
         if (stillGuest(worldId, attempt)) {
             if (complete) {
-                this.latestSnapshotId = new ManagedWorldStore().baselineSnapshotId(worldId);
+                this.latestSnapshotId = new ManagedWorldStore().regionBaselineSnapshotId(worldId);
                 this.failed = false;
             } else {
                 // A local unpublished save was protected; do not claim sync.
@@ -193,11 +202,12 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
     }
 
     private void clearActiveWorld(String worldId) {
-        if (worldId == null || worldId.equals(this.activeWorldId)) {
+        if (this.activeWorldId != null && (worldId == null || worldId.equals(this.activeWorldId))) {
             this.activeWorldId = null;
             this.latestSnapshotId = null;
             this.fetchTriggered = false;
             this.failed = false;
+            this.transferring = false;
             this.generation++;
         }
         // Only the worker that acquired inFlight may release it. Disconnect
