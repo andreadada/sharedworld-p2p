@@ -166,8 +166,15 @@ public final class SharedWorldPack {
     public static Map<String, String> extract(Path packFile, Path outputDirectory) throws IOException {
         List<PackEntryMetadata> entries = readMetadata(packFile);
         Map<String, String> extractedHashes = new HashMap<>(entries.size());
+        java.util.Set<Path> paths = new java.util.HashSet<>();
+        // Validate every member before writing the first byte.
         for (PackEntryMetadata entry : entries) {
-            Path target = outputDirectory.resolve(entry.relativePath().replace('/', java.io.File.separatorChar));
+            if (!paths.add(SafeWorldPath.resolve(outputDirectory, entry.relativePath()))) {
+                throw new IOException("SharedWorld pack contained duplicate paths.");
+            }
+        }
+        for (PackEntryMetadata entry : entries) {
+            Path target = SafeWorldPath.resolve(outputDirectory, entry.relativePath());
             if (target.getParent() != null) {
                 Files.createDirectories(target.getParent());
             }
@@ -206,13 +213,20 @@ public final class SharedWorldPack {
                 throw new IOException("SharedWorld pack header was invalid.");
             }
             int entryCount = input.readInt();
-            List<PackEntryMetadata> entries = new ArrayList<>(entryCount);
+            long fileSize = Files.size(packFile);
+            if (entryCount < 0 || entryCount > Math.min(1_000_000L, Math.max(0L, (fileSize - 12) / 28))) {
+                throw new IOException("SharedWorld pack entry count was invalid.");
+            }
+            List<PackEntryMetadata> entries = new ArrayList<>(Math.min(entryCount, 4096));
             for (int i = 0; i < entryCount; i++) {
-                byte[] pathBytes = input.readNBytes(input.readInt());
+                byte[] pathBytes = readMetadataField(input, 32768);
                 long size = input.readLong();
-                byte[] contentTypeBytes = input.readNBytes(input.readInt());
-                byte[] hashBytes = input.readNBytes(input.readInt());
+                byte[] contentTypeBytes = readMetadataField(input, 1024);
+                byte[] hashBytes = readMetadataField(input, 256);
                 long offset = input.readLong();
+                if (size < 0 || offset < 0 || offset > fileSize || size > fileSize - offset) {
+                    throw new IOException("SharedWorld pack ended early while extracting " + new String(pathBytes, StandardCharsets.UTF_8) + ".");
+                }
                 entries.add(new PackEntryMetadata(
                         new String(pathBytes, StandardCharsets.UTF_8),
                         size,
@@ -223,6 +237,14 @@ public final class SharedWorldPack {
             }
             return entries;
         }
+    }
+
+    private static byte[] readMetadataField(DataInputStream input, int maxLength) throws IOException {
+        int length = input.readInt();
+        if (length < 0 || length > maxLength) throw new IOException("SharedWorld pack metadata field was invalid.");
+        byte[] value = new byte[length];
+        input.readFully(value);
+        return value;
     }
 
     private static PackEntryData toEntryData(PreparedWorldFile file) {

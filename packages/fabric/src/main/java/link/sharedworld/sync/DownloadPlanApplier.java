@@ -104,6 +104,11 @@ final class DownloadPlanApplier {
     }
 
     void apply() throws IOException, InterruptedException {
+        apply(() -> true);
+    }
+
+    void apply(java.util.function.BooleanSupplier mayApply) throws IOException, InterruptedException {
+        validatePlanPaths();
         int regionBundleFileCount = this.plan.regionBundleDownloads() == null ? 0 : Arrays.stream(this.plan.regionBundleDownloads()).mapToInt(download -> download.files().length).sum();
         List<DownloadedFile> downloadedFiles = new ArrayList<>(this.plan.downloads().length + (this.plan.nonRegionPackDownload() == null ? 0 : this.plan.nonRegionPackDownload().files().length) + regionBundleFileCount);
         long downloadStartedAt = System.nanoTime();
@@ -186,10 +191,14 @@ final class DownloadPlanApplier {
                             Files.createDirectories(target.getParent());
                         }
                         Path tempFile = downloadEntryToTempFile(target, download, fileIndex);
-                        if (LocalWorldHasher.hashFile(tempFile).equals(download.hash())) {
-                            return new DownloadedFile(download.path(), target, tempFile);
+                        boolean verified = false;
+                        try {
+                            verified = LocalWorldHasher.hashFile(tempFile).equals(download.hash());
+                            if (verified) return new DownloadedFile(download.path(), target, tempFile);
+                            throw new IOException("SharedWorld reconstructed region file hash mismatch for " + download.path() + ".");
+                        } finally {
+                            if (!verified) Files.deleteIfExists(tempFile);
                         }
-                        throw new IOException("SharedWorld reconstructed region file hash mismatch for " + download.path() + ".");
                     }));
                 }
 
@@ -205,6 +214,12 @@ final class DownloadPlanApplier {
 
         WorldSyncSupport.logTiming(LOGGER, "download changed files", this.worldDirectory.getFileName().toString(), downloadStartedAt);
 
+        // A guest may have left or begun hosting during a long download.
+        // Never start mutating the working copy after that authority changed.
+        if (!mayApply.getAsBoolean()) {
+            throw new java.io.InterruptedIOException("SharedWorld guest synchronization was superseded.");
+        }
+        validatePlanPaths();
         WorldSyncSupport.report(this.progressListener, WorldSyncCoordinator.STAGE_APPLYING_WORLD_UPDATE, 0.72D, null, null, "Applying world update");
         // Snapshots made by older clients still carry local-only files (a
         // Distant Horizons database, say); this machine's copy wins over them.
@@ -361,6 +376,26 @@ final class DownloadPlanApplier {
                 );
             }
         }
+    }
+
+    private void validatePlanPaths() throws IOException {
+        java.util.Set<Path> paths = new java.util.HashSet<>();
+        for (String path : this.plan.retainedPaths()) validatePlanPath(paths, path);
+        for (var entry : this.plan.downloads()) validatePlanPath(paths, entry.path());
+        if (this.plan.nonRegionPackDownload() != null) {
+            for (var file : this.plan.nonRegionPackDownload().files()) validatePlanPath(paths, file.path());
+        }
+        if (this.plan.regionBundleDownloads() != null) {
+            for (var bundle : this.plan.regionBundleDownloads()) {
+                for (var file : bundle.files()) validatePlanPath(paths, file.path());
+            }
+        }
+    }
+
+    private void validatePlanPath(java.util.Set<Path> paths, String relative) throws IOException {
+        // Retained entries can also appear in a pack manifest; both use the same path.
+        // Validate containment even when a file won't be downloaded.
+        paths.add(SafeWorldPath.resolve(this.worldDirectory, relative));
     }
 
     private Path downloadEntryToTempFile(Path target, DownloadPlanEntryDto download, int fileIndex) throws IOException, InterruptedException {

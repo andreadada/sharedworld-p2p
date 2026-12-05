@@ -28,10 +28,10 @@ public final class SyncHudState {
         int color;
         if (session.role() == SharedWorldPlaySessionTracker.SessionRole.HOST) {
             var host = SharedWorldClient.hostingManager();
-            if (host.hasAutosaveError()) {
-                next = "error"; label = "SYNC - Save failed"; color = 0xFFFF6666;
-            } else if (host.isBackgroundSaveInFlight() || host.phase() == SharedWorldHostingManager.Phase.RELEASING) {
+            if (host.isBackgroundSaveInFlight() || host.phase() == SharedWorldHostingManager.Phase.RELEASING) {
                 next = "busy"; label = "SYNC - Publishing"; color = 0xFFFFD166;
+            } else if (host.hasAutosaveError() || host.phase() == SharedWorldHostingManager.Phase.ERROR) {
+                next = "error"; label = "SYNC - Save failed"; color = 0xFFFF6666;
             } else if (host.phase() == SharedWorldHostingManager.Phase.RUNNING) {
                 next = "ready"; label = "SYNC"; color = 0xFF55DD88;
             } else {
@@ -55,7 +55,7 @@ public final class SyncHudState {
                 case "ready" -> "SharedWorld: latest snapshot saved locally or published.";
                 case "busy" -> session.role() == SharedWorldPlaySessionTracker.SessionRole.HOST
                         ? "SharedWorld: publishing snapshot." : "SharedWorld: receiving latest world.";
-                case "error" -> "SharedWorld: synchronization needs attention; previous saves are retained.";
+                case "error" -> "SharedWorld: synchronization needs attention; check the last published backup before hosting.";
                 default -> null;
             };
             if (notice != null) link.sharedworld.versioned.ClientCompat.showChatMessage(client, Component.literal(notice));

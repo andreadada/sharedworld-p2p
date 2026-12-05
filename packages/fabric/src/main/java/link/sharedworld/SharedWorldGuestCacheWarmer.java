@@ -9,7 +9,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Socket-native cache warmer: no periodic polling at all. A pushed
+ * Socket-native cache warmer with a 30-second safety poll. A pushed
  * snapshot-changed for the active world triggers ONE targeted getWorld fetch
  * (which rides the conditional-GET cache); in the disconnected fallback lane
  * the snapshot id arrives on the presence manager's merged beat instead.
@@ -67,7 +67,7 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
     public void tick(Minecraft client) {
         SharedWorldPlaySessionTracker.ActiveWorldSession session = SharedWorldClient.playSessionTracker().currentSession();
         if (session == null || session.role() != SharedWorldPlaySessionTracker.SessionRole.GUEST) {
-            clearActiveWorld(session == null ? null : session.worldId());
+            clearActiveWorld(null);
             return;
         }
         if (client.level == null || client.getConnection() == null) {
@@ -173,7 +173,7 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
         if (stillGuest(worldId, attempt)) {
             if (complete) {
                 this.latestSnapshotId = new ManagedWorldStore().regionBaselineSnapshotId(worldId);
-                this.failed = false;
+                this.failed = this.latestSnapshotId == null;
             } else {
                 // A local unpublished save was protected; do not claim sync.
                 this.failed = true;
@@ -193,6 +193,9 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
 
     public void pauseWorld(String worldId) {
         this.pausedWorldId = worldId;
+        if (worldId != null && worldId.equals(this.activeWorldId)) {
+            clearActiveWorld(worldId);
+        }
     }
 
     public void resumeWorld(String worldId) {

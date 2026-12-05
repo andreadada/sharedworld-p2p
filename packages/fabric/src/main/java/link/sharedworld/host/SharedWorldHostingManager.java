@@ -891,7 +891,13 @@ public final class SharedWorldHostingManager {
     }
 
     private void prepareAndOpen(long startupAttemptId, LocalChangesDecision decision) {
+        WorldSummaryDto requestedWorld = this.world;
+        if (requestedWorld == null) return;
+        var lock = WorldSyncCoordinator.workingCopyLock(requestedWorld.id());
         try {
+            lock.lockInterruptibly();
+            try {
+            if (!isActiveStartupAttempt(startupAttemptId) || this.world != requestedWorld) return;
             HostRecoveryRecord recoveryRecord = startupRecoveryRecord();
             this.startupRecoveringLocalCrash = recoveryRecord != null;
             boolean publishLocalChangesFirst = false;
@@ -914,6 +920,9 @@ public final class SharedWorldHostingManager {
                     progress -> applyStartupSyncProgress(startupAttemptId, progress),
                     () -> setPhase(Phase.OPENING_WORLD)
             );
+            } finally {
+                lock.unlock();
+            }
         } catch (Exception exception) {
             throw new RuntimeException(exception);
         }
