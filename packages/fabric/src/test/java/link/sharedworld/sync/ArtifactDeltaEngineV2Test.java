@@ -122,10 +122,59 @@ class ArtifactDeltaEngineV2Test {
 
     @Test
     void blockSizeScalesWithBaseLengthAndStaysClamped() {
-        assertEquals(64 * 1024, ArtifactDeltaEngine.v2BlockSizeFor(1));
+        assertEquals(4 * 1024, ArtifactDeltaEngine.v2BlockSizeFor(1));
+        assertEquals(4 * 1024, ArtifactDeltaEngine.v2BlockSizeFor(16_384L * 4 * 1024));
+        assertEquals(8 * 1024, ArtifactDeltaEngine.v2BlockSizeFor(16_384L * 4 * 1024 + 1));
         assertEquals(64 * 1024, ArtifactDeltaEngine.v2BlockSizeFor(16_384L * 64 * 1024));
         assertEquals(128 * 1024, ArtifactDeltaEngine.v2BlockSizeFor(16_384L * 64 * 1024 + 1));
         assertEquals(8 * 1024 * 1024, ArtifactDeltaEngine.v2BlockSizeFor(Long.MAX_VALUE / 4));
+    }
+
+    @Test
+    void smallSectorEditKeepsDeltaSmall() throws IOException {
+        byte[] base = randomBytes(2 * 1024 * 1024, 17);
+        byte[] target = base.clone();
+        Arrays.fill(target, 16 * 1024, 20 * 1024, (byte) 7);
+        Path b = write("sector-base.bin", base);
+        Path t = write("sector-target.bin", target);
+        Path d = tempDir.resolve("sector-delta.bin");
+        Path r = tempDir.resolve("sector-result.bin");
+        ArtifactDeltaEngine.DeltaStats stats = ArtifactDeltaEngine.writeDeltaV2(b, t, d);
+        assertTrue(stats.artifactSize() < 8192, "one changed sector should not cost a 64 KiB literal");
+        ArtifactDeltaEngine.applyDelta(b, d, r);
+        assertArrayEquals(target, Files.readAllBytes(r));
+    }
+
+    @Test
+    void repeatedSectorsCoalesceIntoOneCopyRange() throws IOException {
+        byte[] base = new byte[2 * 1024 * 1024];
+        Path b = write("zeros-base.bin", base);
+        Path t = write("zeros-target.bin", base);
+        Path d = tempDir.resolve("zeros-delta.bin");
+        Path r = tempDir.resolve("zeros-result.bin");
+        ArtifactDeltaEngine.DeltaStats stats = ArtifactDeltaEngine.writeDeltaV2(b, t, d);
+        assertTrue(stats.artifactSize() < 64, "identical sectors should extend the previous copy");
+        ArtifactDeltaEngine.applyDelta(b, d, r);
+        assertArrayEquals(base, Files.readAllBytes(r));
+    }
+
+    @Test
+    void rejectsLiteralThatExceedsDeclaredOutputBeforeWriting() throws IOException {
+        Path d = tempDir.resolve("malformed.bin");
+        try (var out = new java.io.DataOutputStream(Files.newOutputStream(d))) {
+            out.writeInt(0x53574441);
+            out.writeInt(2);
+            out.writeInt(4096);
+            out.writeLong(0);
+            out.writeLong(1);
+            out.writeByte(2);
+            out.writeInt(2);
+            out.write(new byte[]{1, 2});
+            out.writeByte(0);
+        }
+        Path r = tempDir.resolve("invalid-result.bin");
+        assertThrows(IOException.class, () -> ArtifactDeltaEngine.applyDelta(null, d, r));
+        assertEquals(0, Files.size(r));
     }
 
     /**

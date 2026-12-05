@@ -170,14 +170,16 @@ public final class ArtifactDeltaEngine {
     private static final byte OP_END = 0;
     private static final byte OP_COPY_RANGE = 3;
     private static final int LITERAL_CHUNK_MAX = 1024 * 1024;
-    private static final int V2_MIN_BLOCK_SIZE = 64 * 1024;
+    // Region sectors are 4 KiB; smaller packs benefit from finer matches.
+    // The existing target-count bound still raises the size for large packs.
+    private static final int V2_MIN_BLOCK_SIZE = 4 * 1024;
     private static final int V2_MAX_BLOCK_SIZE = 8 * 1024 * 1024;
     private static final int V2_TARGET_BLOCK_COUNT = 16384;
 
     /** Smallest power of two giving ≤ V2_TARGET_BLOCK_COUNT base blocks, clamped. */
     static int v2BlockSizeFor(long baseLength) {
         int blockSize = V2_MIN_BLOCK_SIZE;
-        while (blockSize < V2_MAX_BLOCK_SIZE && (baseLength + blockSize - 1) / blockSize > V2_TARGET_BLOCK_COUNT) {
+        while (blockSize < V2_MAX_BLOCK_SIZE && baseLength / blockSize + (baseLength % blockSize == 0 ? 0 : 1) > V2_TARGET_BLOCK_COUNT) {
             blockSize <<= 1;
         }
         return blockSize;
@@ -204,7 +206,7 @@ public final class ArtifactDeltaEngine {
                     }
                     int weak = weakChecksum(block, blockSize);
                     index.computeIfAbsent(weak, ignored -> new java.util.ArrayList<>()).add(new long[]{offset});
-                    strongByOffset.put(offset, digest.digest(java.util.Arrays.copyOf(block, blockSize)));
+                    strongByOffset.put(offset, digest.digest(block));
                     offset += blockSize;
                 }
             }
@@ -250,10 +252,21 @@ public final class ArtifactDeltaEngine {
                 if (candidates != null) {
                     byte[] linear = ringToLinear(window, windowStart, blockSize);
                     byte[] strong = digest.digest(linear);
-                    for (long[] candidate : candidates) {
-                        if (java.util.Arrays.equals(strong, strongByOffset.get(candidate[0]))) {
-                            matchOffset = candidate[0];
-                            break;
+                    // Repeated content (zero-filled region sectors are common)
+                    // should extend an existing range instead of emitting a new
+                    // copy operation for every identical block.
+                    if (pendingCopyOffset >= 0L) {
+                        long contiguous = pendingCopyOffset + pendingCopyLength;
+                        if (java.util.Arrays.equals(strong, strongByOffset.get(contiguous))) {
+                            matchOffset = contiguous;
+                        }
+                    }
+                    if (matchOffset < 0L) {
+                        for (long[] candidate : candidates) {
+                            if (java.util.Arrays.equals(strong, strongByOffset.get(candidate[0]))) {
+                                matchOffset = candidate[0];
+                                break;
+                            }
                         }
                     }
                 }
@@ -375,8 +388,9 @@ public final class ArtifactDeltaEngine {
                     }
                     long copyOffset = input.readLong();
                     int copyLength = input.readInt();
-                    if (copyOffset < 0L || copyLength < 0 || copyOffset + copyLength > baseLength) {
-                        throw new IOException("SharedWorld delta copy range is outside the base artifact.");
+                    if (copyOffset < 0L || copyLength <= 0 || copyOffset > baseLength - copyLength
+                            || copyLength > targetLength - written) {
+                        throw new IOException("SharedWorld delta copy range is outside the declared artifact.");
                     }
                     base.position(copyOffset);
                     long remaining = copyLength;
@@ -392,7 +406,8 @@ public final class ArtifactDeltaEngine {
                     written += copyLength;
                 } else if (op == OP_LITERAL) {
                     int literalLength = input.readInt();
-                    if (literalLength < 0) {
+                    if (literalLength <= 0 || literalLength > LITERAL_CHUNK_MAX
+                            || literalLength > targetLength - written) {
                         throw new IOException("SharedWorld delta literal length was invalid.");
                     }
                     long remaining = literalLength;

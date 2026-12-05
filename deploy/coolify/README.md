@@ -39,6 +39,13 @@ a consistent offline copy or SQLite's backup API. Never rotate or delete the
 master key without migrating encrypted credentials. Google Drive/S3 data
 requires its own backup strategy. Do not expose port 9464 publicly.
 
+## Incremental delta format
+
+The fork retains v2 compatibility while reducing the minimum matching block
+from 64 KiB to 4 KiB (the adaptive block-count ceiling is unchanged). Repeated
+sectors prefer contiguous source ranges. This can reduce literal bytes for
+small edits; benchmark actual modded worlds before estimating space savings.
+
 ## Local pack cache
 
 The client can reuse verified reconstructed packs (SHA-256) from its current

@@ -116,6 +116,11 @@ final class VerifiedPackCache {
         long total = 0;
         try (var stream = Files.list(root)) {
             for (Path path : stream.toList()) {
+                if (path.getFileName().toString().startsWith("pack-")
+                        && path.getFileName().toString().endsWith(".tmp")) {
+                    Files.deleteIfExists(path);
+                    continue;
+                }
                 if (!path.getFileName().toString().matches("[0-9a-f]{64}\\.pack")
                         || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
                     continue;

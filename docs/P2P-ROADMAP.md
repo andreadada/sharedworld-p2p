@@ -13,6 +13,8 @@
 - Per-world verified reconstructed pack cache with a bounded disk budget.
 - Local filesystem default skips external account linking in the create wizard.
 - Fix temporary chain cursor disposal when applying successive deltas.
+- Finer adaptive 4 KiB delta matching for smaller packs, contiguous repeated-block
+  coalescing, and declared-output bounds checks; no new wire format.
 
 ## Next phases (not implemented)
 1. Benchmark upstream delta vs full packs on real modded worlds, including
