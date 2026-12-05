@@ -180,4 +180,15 @@ final class SharedWorldPackTest {
                 null
         );
     }
+
+    @Test
+    void traversalPackCannotEscapeExtractionDirectory() throws Exception {
+        byte[] data = "unsafe".getBytes();
+        PreparedWorldFile bad = new PreparedWorldFile(null, "../escaped.txt", LocalWorldHasher.hashBytes(data),
+                data.length, data.length, "application/octet-stream", false, data);
+        Path pack = tempDir.resolve("unsafe.pack");
+        SharedWorldPack.buildPack(List.of(bad), pack);
+        assertThrows(IOException.class, () -> SharedWorldPack.extract(pack, tempDir.resolve("extract")));
+        org.junit.jupiter.api.Assertions.assertFalse(Files.exists(tempDir.resolve("escaped.txt")));
+    }
 }

@@ -1,4 +1,40 @@
-# SharedWorld
+# SharedWorld P2P (fork)
+
+Experimental fork of SharedWorld with incremental synchronization, self-hosted
+storage, and Forge 1.20.1 peer-assisted world sharing.
+
+**Status:** development branch; use a disposable world until the full two-client
+gameplay test and backend container checks have passed.
+
+- [Coolify deployment](deploy/coolify/README.md)
+- [Technical roadmap and current limitations](docs/P2P-ROADMAP.md)
+- [Builds and test reports](https://github.com/andreadada/sharedworld-p2p/actions)
+
+## In-game synchronization (Forge 1.20.1)
+
+Install the fork on both clients instead of the original SharedWorld jar (same
+mod ID). Configure the same backend URL on both clients. e4mc or a configured
+direct/LAN/VPN game address remains responsible for the gameplay connection.
+
+- Green **SYNC**: the latest known snapshot has been published by the host or
+  verified locally by the guest. It is not a continuous save of every game tick.
+- Yellow **SYNC**: a transfer or the initial check is in progress.
+- Red **SYNC**: a save or local refresh needs attention.
+- Host: pause menu **Send world**, or `/sharedworld sync`, publishes the
+  current snapshot. Connected guests obtain a complete local working copy
+  through verified pack reuse, the existing game connection, and cloud deltas.
+- Guest: pause menu **Sync world** checks for the latest snapshot. Joining and
+  snapshot-change events trigger the same flow automatically.
+
+Peer packs use the authenticated Minecraft play connection, not a new internet
+socket or cloud credentials. A direct LAN/VPN session is direct; e4mc can relay
+the game connection. The durable provider remains mandatory, and a smaller
+cloud delta is preferred over an unnecessarily large full pack. Pure P2P-only
+operation and independent ICE/STUN/TURN networking are not implemented.
+
+---
+
+## Upstream SharedWorld documentation
 
 A Minecraft mod for playing with your friends without a dedicated server.
 The worlds are saved on Google Drive or an S3 bucket, so anyone in the group

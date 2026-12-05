@@ -626,4 +626,67 @@ final class WorldSyncCoordinatorDownloadTest {
             assertEquals(1, server.blobRequestCount("pack-missing"), "4xx protocol errors are never retried");
         }
     }
+
+    @Test
+    void supersededGuestDownloadLeavesPreviousWorldAndBaselineIntact() throws Exception {
+        ManagedWorldStore store = new ManagedWorldStore(tempDir.resolve("managed-cancel"));
+        Path copy = store.workingCopy(WORLD_ID);
+        writeFile(copy, "data/keep.txt", "previous".getBytes());
+        BuiltPack pack = buildPackArtifact(null, Map.of("data/next.txt", "new".getBytes()));
+        try (SyncTestHttpServer server = new SyncTestHttpServer()) {
+            server.seedBlob("cancel-pack", Files.readAllBytes(pack.packFile()));
+            server.setDownloadPlan(new DownloadPlanDto(WORLD_ID, "next", new DownloadPlanEntryDto[0],
+                    new DownloadPackPlanDto(pack.descriptor().packId(), pack.descriptor().hash(), pack.descriptor().size(),
+                            pack.descriptor().files(), new DownloadPlanStepDto[]{
+                            new DownloadPlanStepDto("pack-full", "key", Files.size(pack.packFile()), null, null, server.downloadUrl("cancel-pack"))}),
+                    new DownloadPackPlanDto[0], new String[0], SyncTestHttpServer.syncPolicy()));
+            var coordinator = new WorldSyncCoordinator(server.apiClient(), store);
+            var active = new java.util.concurrent.atomic.AtomicBoolean(true);
+            assertThrows(java.io.InterruptedIOException.class, () -> coordinator.warmGuestCopy(WORLD_ID, HOST_UUID,
+                    active::get, p -> {
+                        if (p.stage().equals(WorldSyncCoordinator.STAGE_DOWNLOADING_CHANGED_FILES)) active.set(false);
+                    }));
+            assertEquals("previous", Files.readString(copy.resolve("data/keep.txt")));
+            assertFalse(Files.exists(copy.resolve("data/next.txt")));
+            assertEquals(null, store.regionBaselineSnapshotId(WORLD_ID));
+        }
+    }
+
+    @Test
+    void unreadableLocalChangesMarkerStillBlocksGuestOverwrite() throws Exception {
+        ManagedWorldStore store = new ManagedWorldStore(tempDir.resolve("managed-unpublished"));
+        writeFile(store.workingCopy(WORLD_ID), "data/keep.txt", "unpublished".getBytes());
+        Files.writeString(store.localChangesFile(WORLD_ID), "{broken");
+        try (SyncTestHttpServer server = new SyncTestHttpServer()) {
+            var coordinator = new WorldSyncCoordinator(server.apiClient(), store);
+            assertFalse(coordinator.warmGuestCopy(WORLD_ID, HOST_UUID, () -> true, null));
+            assertEquals("unpublished", Files.readString(store.workingCopy(WORLD_ID).resolve("data/keep.txt")));
+        }
+    }
+
+    @Test
+    void corruptedPeerPackFallsBackToVerifiedCloudBody() throws Exception {
+        ManagedWorldStore store = new ManagedWorldStore(tempDir.resolve("managed-peer-fallback"));
+        BuiltPack pack = buildPackArtifact(null, Map.of("data/new.txt", "correct".getBytes()));
+        try (SyncTestHttpServer server = new SyncTestHttpServer()) {
+            server.seedBlob("fallback-pack", Files.readAllBytes(pack.packFile()));
+            server.setDownloadPlan(new DownloadPlanDto(WORLD_ID, "next", new DownloadPlanEntryDto[0],
+                    new DownloadPackPlanDto(pack.descriptor().packId(), pack.descriptor().hash(), pack.descriptor().size(),
+                            pack.descriptor().files(), new DownloadPlanStepDto[]{
+                            new DownloadPlanStepDto("pack-full", "key", Files.size(pack.packFile()), null, null, server.downloadUrl("fallback-pack"))}),
+                    new DownloadPackPlanDto[0], new String[0], SyncTestHttpServer.syncPolicy()));
+            var called = new java.util.concurrent.atomic.AtomicBoolean();
+            PeerPackTransport.install((world, id, hash, size, output) -> {
+                called.set(true); Files.writeString(output, "truncated"); return true;
+            });
+            try {
+                Path copy = new WorldSyncCoordinator(server.apiClient(), store).ensureCanonicalSynchronizedWorkingCopy(WORLD_ID, HOST_UUID);
+                assertTrue(called.get());
+                assertEquals(1, server.blobRequestCount("fallback-pack"));
+                assertEquals("correct", Files.readString(copy.resolve("data/new.txt")));
+            } finally {
+                PeerPackTransport.install(null);
+            }
+        }
+    }
 }

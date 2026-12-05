@@ -1,0 +1,72 @@
+name: SharedWorld fork validation
+on:
+  push:
+    branches: [main, feat/incremental-selfhost]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sharedworld-validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Resolve Gradle dependencies
+        working-directory: packages/fabric/forge
+        run: |
+          for attempt in 1 2 3; do
+            if bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 help; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 5
+          done
+      # SharedWorldConnectorTest loads Minecraft client classes, which the
+      # headless Forge remapped test jar cannot verify (IForgeMinecraft digest).
+      # Keep that test for a client-capable harness; test the shared pure
+      # validation gate and e4mc tracker here without bypassing jar signatures.
+      - name: Forge 1.20.1 targeted tests and jar
+        working-directory: packages/fabric/forge
+        run: |
+          bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 test --tests 'link.sharedworld.integration.E4mcDomainTrackerTest' --tests 'link.sharedworld.integration.JoinTargetValidationTest' --tests 'link.sharedworld.sync.SharedWorldPackTest' --tests 'link.sharedworld.sync.SafeWorldPathTest' --tests 'link.sharedworld.sync.ArtifactDeltaEngine*Test' --tests 'link.sharedworld.sync.VerifiedPackCacheTest' --tests 'link.sharedworld.sync.PeerPackTransportTest' --tests 'link.sharedworld.sync.WorldSyncCoordinator*Test' --tests 'link.sharedworld.screen.SharedWorldCreateFlowTest' --tests 'link.sharedworld.screen.CreateWizardModelTest'
+          bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 build -x test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forge-test-reports
+          path: packages/fabric/forge/build/test-results/test/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sharedworld-forge-1.20.1
+          path: packages/fabric/forge/build/libs/*.jar
+          if-no-files-found: error
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Entrypoint syntax
+        run: sh -n deploy/coolify/entrypoint.sh
+      - name: Rust test suite
+        working-directory: packages/server
+        run: |
+          cargo build --locked -p swcore -p swedge --features swcore/testkit
+          cargo test --locked --workspace --features swcore/testkit
+      - name: Build container
+        run: docker build -t sharedworld-fork:test .
+      - name: Start backend and check health
+        run: |
+          docker run -d --name sw-test -e SW_PUBLIC_BASE_URL=https://sharedworld.example -e SW_ACTIVE_STORAGE_PROVIDER=r2 sharedworld-fork:test
+          trap 'docker logs sw-test; docker rm -f sw-test' EXIT
+          for i in $(seq 1 30); do
+            if docker exec sw-test curl -fsS http://127.0.0.1:9464/healthz; then exit 0; fi
+            sleep 2
+          done
+          exit 1

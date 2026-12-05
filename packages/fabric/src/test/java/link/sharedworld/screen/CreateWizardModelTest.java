@@ -93,4 +93,15 @@ class CreateWizardModelTest {
         assertTrue(model.back());
         assertEquals(CreateWizardModel.Step.PICK_WORLD, model.step());
     }
+
+    @org.junit.jupiter.api.Test
+    void restoredDraftWithUnavailableStorageReturnsToExplicitChoice() {
+        CreateWizardModel wizard = new CreateWizardModel();
+        wizard.restoreToDetails();
+        wizard.requireStorageChoice();
+        org.junit.jupiter.api.Assertions.assertEquals(CreateWizardModel.Step.CONNECT_DRIVE, wizard.step());
+        org.junit.jupiter.api.Assertions.assertFalse(wizard.storageSatisfied());
+        org.junit.jupiter.api.Assertions.assertTrue(wizard.onStorageAccountChecked(true));
+        org.junit.jupiter.api.Assertions.assertEquals(CreateWizardModel.Step.PICK_WORLD, wizard.step());
+    }
 }

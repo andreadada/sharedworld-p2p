@@ -123,12 +123,12 @@ final class SharedWorldCreateFlowTest {
                     new InitialSnapshotUploadPipeline.ProgressSink() {
                         @Override
                         public void updateDeterminate(Component label, String phase, double targetFraction, Long bytesDone, Long bytesTotal) {
-                            progressEvents.add("determinate:" + phase + ":" + label.getString());
+                            progressEvents.add("determinate:" + phase + ":" + ((net.minecraft.network.chat.contents.TranslatableContents) label.getContents()).getKey());
                         }
 
                         @Override
                         public void updateIndeterminate(Component label, String phase) {
-                            progressEvents.add("indeterminate:" + phase + ":" + label.getString());
+                            progressEvents.add("indeterminate:" + phase + ":" + ((net.minecraft.network.chat.contents.TranslatableContents) label.getContents()).getKey());
                         }
                     }
             );

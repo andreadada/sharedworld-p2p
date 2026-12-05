@@ -69,6 +69,10 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
     private EditBox motdBox;
     private Button linkDriveButton;
     private Button linkS3Button;
+    private Button localStorageButton;
+    private boolean localStorageAvailable;
+    private boolean driveAccountHealthy;
+    private boolean s3AccountHealthy;
     /**
      * Both providers are linked and healthy: the connect step holds and its
      * two buttons become an explicit "where should this world live" choice
@@ -108,6 +112,7 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
             this.selectedSave = this.localSaves.get(0);
         }
         if (restoredDraft != null) {
+            this.linkedStorageProvider = restoredDraft.linkedStorageProvider();
             if (restoredDraft.storageLink() != null && "linked".equalsIgnoreCase(restoredDraft.storageLink().status())) {
                 this.wizard.onLinkCompleted();
             }
@@ -163,6 +168,12 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
                 .width(190)
                 .build();
         this.addRenderableWidget(this.linkS3Button);
+        this.localStorageButton = Button.builder(Component.literal("Use server storage"), ignored -> {
+            this.cancelDriveLinkAttempt(true);
+            this.storageLink = null;
+            this.chooseProvider("r2");
+        }).width(190).build();
+        this.addRenderableWidget(this.localStorageButton);
 
         if (this.restoredDraft != null) {
             this.selectedIcon = this.restoredDraft.selectedIcon();
@@ -190,16 +201,19 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
             return;
         }
         this.accountCheckStarted = true;
-        record AccountCheck(StorageAccountSummaryDto drive, boolean s3Healthy) {
+        record AccountCheck(StorageAccountSummaryDto drive, boolean s3Healthy, boolean localAvailable) {
         }
         CompletableFuture
                 .supplyAsync(() -> {
                     try {
                         // Both summaries always: with both linked the connect
                         // step becomes an explicit provider choice.
-                        StorageAccountSummaryDto drive = SharedWorldClient.apiClient().getStorageAccount();
+                        StorageAccountSummaryDto defaultAccount = SharedWorldClient.apiClient().getStorageAccount();
+                        boolean localAvailable = "r2".equals(defaultAccount.provider());
+                        StorageAccountSummaryDto drive = localAvailable
+                                ? SharedWorldClient.apiClient().getStorageAccount("google-drive") : defaultAccount;
                         StorageAccountSummaryDto s3 = SharedWorldClient.apiClient().getStorageAccount("s3");
-                        return new AccountCheck(drive, s3.linked() && s3.healthy());
+                        return new AccountCheck(drive, s3.linked() && s3.healthy(), localAvailable);
                     } catch (Exception exception) {
                         throw new RuntimeException(exception);
                     }
@@ -212,7 +226,61 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
                         return;
                     }
                     this.storageAccount = check.drive();
-                    boolean driveHealthy = check.drive().linked() && check.drive().healthy();
+                    this.localStorageAvailable = check.localAvailable();
+                    this.driveAccountHealthy = check.drive().linked() && check.drive().healthy();
+                    this.s3AccountHealthy = check.s3Healthy();
+                    boolean driveHealthy = this.driveAccountHealthy;
+                    if (this.localStorageAvailable) {
+                        // An r2-default deployment can host local worlds and,
+                        // when configured, link separate Drive/S3 accounts.
+                        // Preserve the choice on an import retry.
+                        if (this.restoredDraft != null && this.linkedStorageProvider != null) {
+                            boolean usable = switch (this.linkedStorageProvider) {
+                                case "r2" -> true;
+                                case "google-drive" -> this.driveAccountHealthy;
+                                case "s3" -> this.s3AccountHealthy;
+                                default -> false;
+                            };
+                            this.wizard.onStorageAccountChecked(usable);
+                            if (usable || this.wizard.storageSatisfied()) {
+                                this.updateStorageBanner();
+                                this.updateButtons();
+                                return;
+                            }
+                        }
+                        if (this.wizard.storageState() == CreateWizardModel.StorageState.LINKED_THIS_RUN) {
+                            this.updateStorageBanner();
+                            this.updateButtons();
+                            return;
+                        }
+                        if (this.restoredDraft != null && this.wizard.step() == CreateWizardModel.Step.DETAILS) {
+                            this.linkedStorageProvider = null;
+                            this.wizard.requireStorageChoice();
+                        } else {
+                            this.wizard.onStorageProviderChoiceRequired();
+                        }
+                        this.applyStepVisibility();
+                        this.repositionElements();
+                        this.updateStorageBanner();
+                        this.updateButtons();
+                        return;
+                    }
+                    if (this.restoredDraft != null && this.linkedStorageProvider != null) {
+                        boolean usable = switch (this.linkedStorageProvider) {
+                            case "google-drive" -> driveHealthy;
+                            case "s3" -> check.s3Healthy();
+                            default -> false;
+                        };
+                        if (usable || this.wizard.storageState() == CreateWizardModel.StorageState.LINKED_THIS_RUN) {
+                            this.wizard.onStorageAccountChecked(usable);
+                            this.updateStorageBanner();
+                            this.updateButtons();
+                            return;
+                        }
+                        this.linkedStorageProvider = null;
+                        this.wizard.requireStorageChoice();
+                        this.applyStepVisibility();
+                    }
                     if (driveHealthy && check.s3Healthy()
                             && this.wizard.step() == CreateWizardModel.Step.CONNECT_DRIVE) {
                         this.chooseProviderPending = true;
@@ -275,14 +343,21 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
         this.motdBox.setWidth(Math.min(190, area.width() - 140));
 
         // Connect step widgets.
+        int storageTop = this.localStorageAvailable
+                ? Math.min(STORAGE_BUTTON_TOP, Math.max(50, area.height() - 76)) : STORAGE_BUTTON_TOP;
         this.linkDriveButton.setPosition(
                 area.left() + (area.width() - this.linkDriveButton.getWidth()) / 2,
-                area.top() + STORAGE_BUTTON_TOP
+                area.top() + storageTop
         );
         this.linkS3Button.setPosition(
                 area.left() + (area.width() - this.linkS3Button.getWidth()) / 2,
-                area.top() + STORAGE_BUTTON_TOP + 24
+                area.top() + storageTop + 24
         );
+        if (this.localStorageButton != null) {
+            this.localStorageButton.setPosition(
+                    area.left() + (area.width() - this.localStorageButton.getWidth()) / 2,
+                    area.top() + storageTop + 48);
+        }
     }
 
     private void applyStepVisibility() {
@@ -305,6 +380,9 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
         }
         if (this.linkS3Button != null) {
             this.linkS3Button.visible = step == CreateWizardModel.Step.CONNECT_DRIVE;
+        }
+        if (this.localStorageButton != null) {
+            this.localStorageButton.visible = step == CreateWizardModel.Step.CONNECT_DRIVE && this.localStorageAvailable;
         }
     }
 
@@ -401,7 +479,9 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
             return;
         }
         int left = this.contentArea.left() + STORAGE_LEFT_PADDING;
-        WrappedText.draw(guiGraphics, this.font, Component.translatable(this.chooseProviderPending
+        WrappedText.draw(guiGraphics, this.font, this.localStorageAvailable
+                        ? Component.literal("Choose where snapshots are stored. Server storage requires no external account.")
+                        : Component.translatable(this.chooseProviderPending
                         ? "screen.sharedworld.storage_choose_provider_detail"
                         : "screen.sharedworld.storage_google_drive_detail"),
                 left,
@@ -485,6 +565,12 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
     }
 
     private Component storageDestinationLabel() {
+        if ("r2".equals(this.linkedStorageProvider)) {
+            return Component.literal("Self-hosted storage");
+        }
+        if ("s3".equals(this.linkedStorageProvider)) {
+            return Component.literal("S3 storage");
+        }
         String email = null;
         if (this.wizard.storageState() == CreateWizardModel.StorageState.LINKED_THIS_RUN && this.storageLink != null) {
             email = this.storageLink.linkedAccountEmail();
@@ -512,17 +598,20 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
         }
         this.primaryButton.active = !this.submitting && this.wizard.canAdvance(this.selectedSave != null, this.nameValid());
 
-        this.linkDriveButton.setMessage(Component.translatable(this.chooseProviderPending
+        this.linkDriveButton.setMessage(Component.translatable(this.chooseProviderPending || (this.localStorageAvailable && this.driveAccountHealthy)
                 ? "screen.sharedworld.storage_use_google_drive"
                 : this.driveLinkButtonTranslationKey()));
         this.linkDriveButton.active = !this.submitting
                 && !this.driveLinkOpeningBrowser()
                 && this.wizard.storageState() != CreateWizardModel.StorageState.CHECKING;
         if (this.linkS3Button != null) {
-            this.linkS3Button.setMessage(Component.translatable(this.chooseProviderPending
+            this.linkS3Button.setMessage(Component.translatable(this.chooseProviderPending || (this.localStorageAvailable && this.s3AccountHealthy)
                     ? "screen.sharedworld.storage_use_s3"
                     : "screen.sharedworld.storage_link_s3"));
             this.linkS3Button.active = this.linkDriveButton.active;
+        }
+        if (this.localStorageButton != null) {
+            this.localStorageButton.active = this.linkDriveButton.active && this.localStorageAvailable;
         }
     }
 
@@ -584,15 +673,15 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
     }
 
     private void onConnectDrivePressed() {
-        if (this.chooseProviderPending) {
-            this.chooseProvider(null);
+        if (this.chooseProviderPending || (this.localStorageAvailable && this.driveAccountHealthy)) {
+            this.chooseProvider("google-drive");
             return;
         }
-        this.beginStorageLink(this.shouldRetryWithConsent(), null);
+        this.beginStorageLink(this.shouldRetryWithConsent(), "google-drive");
     }
 
     private void onConnectS3Pressed() {
-        if (this.chooseProviderPending) {
+        if (this.chooseProviderPending || (this.localStorageAvailable && this.s3AccountHealthy)) {
             this.chooseProvider("s3");
             return;
         }
@@ -601,6 +690,8 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
 
     /** Both providers were linked; the player picked where the new world lives. */
     private void chooseProvider(String provider) {
+        this.cancelDriveLinkAttempt(true);
+        this.storageLink = null;
         this.chooseProviderPending = false;
         this.linkedStorageProvider = provider;
         if (this.wizard.onStorageAccountChecked(true)) {
@@ -669,6 +760,7 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
 
     private void onDriveLinkTerminal(StorageLinkSessionDto session) {
         if ("linked".equalsIgnoreCase(session.status())) {
+            this.linkedStorageProvider = session.provider();
             // No textual confirmation: the wizard auto-advancing (and the
             // "Saving to Google Drive" header on the details step) IS the feedback.
             if (this.wizard.onLinkCompleted()) {
@@ -830,7 +922,8 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
                 this.motdBox.getValue(),
                 this.selectedIcon,
                 this.clearCustomIcon,
-                this.wizard.storageState() == CreateWizardModel.StorageState.LINKED_THIS_RUN ? this.storageLink : null
+                this.wizard.storageState() == CreateWizardModel.StorageState.LINKED_THIS_RUN ? this.storageLink : null,
+                this.linkedStorageProvider
         );
     }
 
@@ -883,8 +976,13 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
             String motd,
             SelectedIcon selectedIcon,
             boolean clearCustomIcon,
-            StorageLinkSessionDto storageLink
+            StorageLinkSessionDto storageLink,
+            String linkedStorageProvider
     ) {
+        CreateDraft(LocalSaveCatalog.LocalSaveOption selectedSave, String name, String motd,
+                    SelectedIcon selectedIcon, boolean clearCustomIcon, StorageLinkSessionDto storageLink) {
+            this(selectedSave, name, motd, selectedIcon, clearCustomIcon, storageLink, null);
+        }
     }
 
     /**

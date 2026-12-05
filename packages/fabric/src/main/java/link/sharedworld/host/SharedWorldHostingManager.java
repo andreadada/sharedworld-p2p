@@ -518,7 +518,7 @@ public final class SharedWorldHostingManager {
             return false;
         }
         String joinTarget = E4mcDomainTracker.currentJoinTarget();
-        if (joinTarget != null && !joinTarget.isBlank()) {
+        if (link.sharedworld.integration.JoinTargetValidation.isValid(joinTarget)) {
             this.publishedJoinTarget = joinTarget;
             this.lastHeartbeatAt = 0L;
             this.lastHeartbeatAttemptAt = 0L;
@@ -679,6 +679,20 @@ public final class SharedWorldHostingManager {
                 this.hostToken,
                 this.publishedJoinTarget
         );
+    }
+
+    /** Client thread only; uses the same generation fence as autosave. */
+    public boolean requestImmediateSnapshot() {
+        if (this.phase != Phase.RUNNING || this.coordinatedRelease != CoordinatedRelease.NONE
+                || !this.saveInFlight.compareAndSet(0L, this.hostSessionGeneration)) {
+            return false;
+        }
+        uploadSnapshot();
+        return true;
+    }
+
+    public boolean hasAutosaveError() {
+        return this.autosaveErrorMessage != null;
     }
 
     public boolean isBackgroundSaveInFlight() {
@@ -877,7 +891,13 @@ public final class SharedWorldHostingManager {
     }
 
     private void prepareAndOpen(long startupAttemptId, LocalChangesDecision decision) {
+        WorldSummaryDto requestedWorld = this.world;
+        if (requestedWorld == null) return;
+        var lock = WorldSyncCoordinator.workingCopyLock(requestedWorld.id());
         try {
+            lock.lockInterruptibly();
+            try {
+            if (!isActiveStartupAttempt(startupAttemptId) || this.world != requestedWorld) return;
             HostRecoveryRecord recoveryRecord = startupRecoveryRecord();
             this.startupRecoveringLocalCrash = recoveryRecord != null;
             boolean publishLocalChangesFirst = false;
@@ -900,6 +920,9 @@ public final class SharedWorldHostingManager {
                     progress -> applyStartupSyncProgress(startupAttemptId, progress),
                     () -> setPhase(Phase.OPENING_WORLD)
             );
+            } finally {
+                lock.unlock();
+            }
         } catch (Exception exception) {
             throw new RuntimeException(exception);
         }
@@ -1238,6 +1261,9 @@ public final class SharedWorldHostingManager {
                     }
                     this.lastAutosaveAt = System.currentTimeMillis();
                     clearAutosaveError();
+                    // Tell connected guests that the host's immutable pack
+                    // baselines have caught up, even for an unchanged snapshot.
+                    link.sharedworld.sync.PeerPackTransport.announceSnapshot(context.worldId(), context.runtimeEpoch());
                     // A release that began while this save was in flight owns the
                     // phase now; stomping RELEASING back to RUNNING would tear
                     // down the finalization progress guests are watching.
