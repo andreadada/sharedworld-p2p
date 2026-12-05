@@ -35,11 +35,22 @@ public final class SharedWorldForgeClient {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> {
             SharedWorldClient.init();
+            ForgePeerPackChannel.install();
             registerGameListeners();
         }));
     }
 
     private static void registerGameListeners() {
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderGuiEvent.Post event) -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.options.hideGui || mc.screen != null) return;
+            var state = link.sharedworld.sync.SyncHudState.current();
+            if (state == null) return;
+            var graphics = event.getGuiGraphics();
+            int y = event.getWindow().getGuiScaledHeight() - 13;
+            graphics.fill(4, y - 2, 14 + mc.font.width(state.label()), y + 10, 0x90000000);
+            graphics.drawString(mc.font, state.label(), 8, y, state.color(), true);
+        });
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent event) -> {
             if (event.phase == TickEvent.Phase.END) {
                 SharedWorldClient.onEndClientTick(Minecraft.getInstance());

@@ -180,6 +180,7 @@ public final class SharedWorldClient {
         presenceManager.tick(client);
         guestRuntimeWatcher.tick(client);
         guestCacheWarmer.tick(client);
+        link.sharedworld.sync.SyncHudState.tick(client);
         sessionCoordinator.tick(client);
         hostRosterReporter.tick(client);
         SharedWorldClientLifecycleRouter.ensureLifecycleScreenVisible(client, releaseCoordinator);

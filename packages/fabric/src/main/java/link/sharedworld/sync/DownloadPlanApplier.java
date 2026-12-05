@@ -470,8 +470,10 @@ final class DownloadPlanApplier {
         Path reused = Files.createTempFile(this.worldStore.worldContainer(this.worldId), "pack-artifact-", ".part");
         try {
             if (cache.copyVerified(download.hash(), baselineFile, reused)
-                    || cache.restore(download.hash(), reused)) {
+                    || cache.restore(download.hash(), reused)
+                    || PeerPackTransport.tryFetch(this.worldId, download, reused)) {
                 reportFileTransfer(fileIndex, 0L, this.downloadFileSizes[fileIndex], this.downloadFileSizes[fileIndex]);
+                cache.remember(download.hash(), reused);
                 Path result = reused;
                 reused = null;
                 return result;

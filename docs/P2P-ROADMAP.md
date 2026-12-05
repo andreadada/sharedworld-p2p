@@ -47,3 +47,14 @@ A latest snapshot must remain independently recoverable from the configured
 durable provider (hybrid/Drive/self-hosted mode) even if every player device
 is offline. Full initial data still needs storage; deltas cannot create
 unavailable base data.
+
+## Forge play-channel prototype
+The fork now attempts SHA-256-verified peer pack reads from the active host over
+its existing Forge play connection, using bounded 48 KiB chunks and cloud
+fallback. It deliberately skips a full peer pack when a cloud delta is much
+smaller. This is not a separate ICE/STUN transport; e4mc may relay the traffic.
+The host uses /sharedworld sync to publish an immediate durable snapshot;
+connected guests warm their local world on join and snapshot changes, with a
+30-second safety poll. Forge renders a bottom-left sync indicator. A new peer
+still needs the durable provider for any pack unavailable on the host.
+This prototype requires Forge compilation and actual two-client playtesting.

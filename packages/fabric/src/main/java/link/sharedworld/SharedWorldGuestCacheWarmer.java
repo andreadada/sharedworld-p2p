@@ -24,6 +24,15 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
     private volatile String latestSnapshotId;
     private volatile String pausedWorldId;
     private volatile boolean fetchTriggered;
+    private volatile boolean failed;
+    private volatile double fraction;
+    private long nextSafetyPoll;
+    private volatile long generation;
+
+    public boolean isSyncing() { return this.inFlight.get(); }
+    public boolean hasVerifiedCopy() { return this.latestSnapshotId != null; }
+    public boolean hasSyncError() { return this.failed; }
+    public double syncFraction() { return this.fraction; }
 
     public SharedWorldGuestCacheWarmer(SharedWorldApiClient apiClient) {
         this(apiClient, apiClient::authenticatedWorldPlayerUuidWithHyphens);
@@ -73,14 +82,25 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
         if (worldChanged) {
             this.activeWorldId = session.worldId();
             this.latestSnapshotId = null;
+            this.failed = false;
+            this.generation++;
+            this.fetchTriggered = true;
+            this.nextSafetyPoll = 0;
+        }
+        long now = System.currentTimeMillis();
+        if (now >= this.nextSafetyPoll) {
+            this.fetchTriggered = true;
+            this.nextSafetyPoll = now + 30_000L;
         }
         if (!this.fetchTriggered) {
             return;
         }
-        this.fetchTriggered = false;
         if (!this.inFlight.compareAndSet(false, true)) {
             return;
         }
+        this.fetchTriggered = false;
+        this.fraction = 0;
+        long attempt = this.generation;
 
         CompletableFuture.runAsync(() -> {
             try {
@@ -88,8 +108,9 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
                 // rides the conditional-GET cache so an already-known state
                 // costs a 304.
                 String remoteSnapshotId = this.apiClient.getWorld(session.worldId()).lastSnapshotId();
-                warmIfChanged(session.worldId(), remoteSnapshotId);
+                warmIfChanged(session.worldId(), remoteSnapshotId, attempt);
             } catch (Exception exception) {
+                if (attempt == this.generation) this.failed = true;
                 SharedWorldClient.LOGGER.debug("SharedWorld guest cache warmup failed", exception);
             } finally {
                 this.inFlight.set(false);
@@ -112,10 +133,13 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
         if (!this.inFlight.compareAndSet(false, true)) {
             return;
         }
+        long attempt = this.generation;
+        this.fraction = 0;
         CompletableFuture.runAsync(() -> {
             try {
-                warmIfChanged(worldId, remoteSnapshotId);
+                warmIfChanged(worldId, remoteSnapshotId, attempt);
             } catch (Exception exception) {
+                if (attempt == this.generation) this.failed = true;
                 SharedWorldClient.LOGGER.debug("SharedWorld guest cache warmup failed", exception);
             } finally {
                 this.inFlight.set(false);
@@ -123,15 +147,35 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
         }, SharedWorldClient.ioExecutor());
     }
 
-    private void warmIfChanged(String worldId, String remoteSnapshotId) throws Exception {
-        if (remoteSnapshotId == null || remoteSnapshotId.equals(this.latestSnapshotId)) {
+    private void warmIfChanged(String worldId, String remoteSnapshotId, long attempt) throws Exception {
+        if (remoteSnapshotId == null || !stillGuest(worldId, attempt)) {
             return;
         }
-        this.syncCoordinator.ensureCanonicalSynchronizedWorkingCopy(
+        if (remoteSnapshotId.equals(this.latestSnapshotId)) {
+            this.failed = false;
+            return;
+        }
+        boolean complete = this.syncCoordinator.warmGuestCopy(
                 worldId,
-                this.hostPlayerIdentity.currentWorldPlayerUuidWithHyphens()
+                this.hostPlayerIdentity.currentWorldPlayerUuidWithHyphens(),
+                () -> stillGuest(worldId, attempt),
+                progress -> { if (attempt == this.generation) this.fraction = progress.fraction(); }
         );
-        this.latestSnapshotId = remoteSnapshotId;
+        if (stillGuest(worldId, attempt)) {
+            if (complete) {
+                this.latestSnapshotId = new ManagedWorldStore().baselineSnapshotId(worldId);
+                this.failed = false;
+            } else {
+                // A local unpublished save was protected; do not claim sync.
+                this.failed = true;
+            }
+        }
+    }
+
+    private boolean stillGuest(String worldId, long attempt) {
+        return attempt == this.generation && worldId.equals(this.activeWorldId)
+                && !worldId.equals(this.pausedWorldId)
+                && SharedWorldClient.hostingManager().phase() == link.sharedworld.host.SharedWorldHostingManager.Phase.IDLE;
     }
 
     public void onDisconnect(SharedWorldPlaySessionTracker.ActiveWorldSession session) {
@@ -153,7 +197,10 @@ public final class SharedWorldGuestCacheWarmer implements link.sharedworld.realt
             this.activeWorldId = null;
             this.latestSnapshotId = null;
             this.fetchTriggered = false;
+            this.failed = false;
+            this.generation++;
         }
-        this.inFlight.set(false);
+        // Only the worker that acquired inFlight may release it. Disconnect
+        // must never allow two writers into the same local working copy.
     }
 }

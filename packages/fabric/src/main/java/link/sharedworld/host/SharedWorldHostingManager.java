@@ -681,6 +681,20 @@ public final class SharedWorldHostingManager {
         );
     }
 
+    /** Client thread only; uses the same generation fence as autosave. */
+    public boolean requestImmediateSnapshot() {
+        if (this.phase != Phase.RUNNING || this.coordinatedRelease != CoordinatedRelease.NONE
+                || !this.saveInFlight.compareAndSet(0L, this.hostSessionGeneration)) {
+            return false;
+        }
+        uploadSnapshot();
+        return true;
+    }
+
+    public boolean hasAutosaveError() {
+        return this.autosaveErrorMessage != null;
+    }
+
     public boolean isBackgroundSaveInFlight() {
         return this.saveInFlight.get() != 0L;
     }

@@ -22,6 +22,11 @@ jobs:
           bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 test --tests 'link.sharedworld.sync.ArtifactDeltaEngine*Test' --tests 'link.sharedworld.sync.VerifiedPackCacheTest' --tests 'link.sharedworld.sync.WorldSyncCoordinator*Test' --tests 'link.sharedworld.screen.SharedWorldCreateFlowTest' --tests 'link.sharedworld.screen.CreateWizardModelTest'
           bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 build -x test
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forge-test-reports
+          path: packages/fabric/forge/build/test-results/test/
+      - uses: actions/upload-artifact@v4
         with:
           name: sharedworld-forge-1.20.1
           path: packages/fabric/forge/build/libs/*.jar
@@ -35,7 +40,7 @@ jobs:
         run: sh -n deploy/coolify/entrypoint.sh
       - name: Rust test suite
         working-directory: packages/server
-        run: cargo test --locked --workspace
+        run: cargo test --locked --workspace --features sw-http/testkit
       - name: Build container
         run: docker build -t sharedworld-fork:test .
       - name: Start backend and check health
