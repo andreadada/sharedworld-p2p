@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: sharedworld-validation-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   forge:
     runs-on: ubuntu-latest
@@ -40,7 +43,9 @@ jobs:
         run: sh -n deploy/coolify/entrypoint.sh
       - name: Rust test suite
         working-directory: packages/server
-        run: cargo test --locked --workspace --features sw-http/testkit
+        run: |
+          cargo build --locked -p swcore -p swedge --features swcore/testkit
+          cargo test --locked --workspace --features swcore/testkit
       - name: Build container
         run: docker build -t sharedworld-fork:test .
       - name: Start backend and check health

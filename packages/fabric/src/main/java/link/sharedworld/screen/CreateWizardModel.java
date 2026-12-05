@@ -127,6 +127,13 @@ final class CreateWizardModel {
         return false;
     }
 
+    /** A restored draft's storage is no longer available; let the user
+     * choose another provider explicitly instead of silently switching. */
+    void requireStorageChoice() {
+        this.storageState = StorageState.NOT_LINKED;
+        this.step = Step.CONNECT_DRIVE;
+    }
+
     /** Restore straight to the details step (create-failure drafts land there). */
     void restoreToDetails() {
         this.step = Step.DETAILS;

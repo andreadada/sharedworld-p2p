@@ -253,12 +253,33 @@ public final class CreateSharedWorldScreen extends VersionedScreen implements Lo
                             this.updateButtons();
                             return;
                         }
-                        this.wizard.onStorageProviderChoiceRequired();
+                        if (this.restoredDraft != null && this.wizard.step() == CreateWizardModel.Step.DETAILS) {
+                            this.linkedStorageProvider = null;
+                            this.wizard.requireStorageChoice();
+                        } else {
+                            this.wizard.onStorageProviderChoiceRequired();
+                        }
                         this.applyStepVisibility();
                         this.repositionElements();
                         this.updateStorageBanner();
                         this.updateButtons();
                         return;
+                    }
+                    if (this.restoredDraft != null && this.linkedStorageProvider != null) {
+                        boolean usable = switch (this.linkedStorageProvider) {
+                            case "google-drive" -> driveHealthy;
+                            case "s3" -> check.s3Healthy();
+                            default -> false;
+                        };
+                        if (usable || this.wizard.storageState() == CreateWizardModel.StorageState.LINKED_THIS_RUN) {
+                            this.wizard.onStorageAccountChecked(usable);
+                            this.updateStorageBanner();
+                            this.updateButtons();
+                            return;
+                        }
+                        this.linkedStorageProvider = null;
+                        this.wizard.requireStorageChoice();
+                        this.applyStepVisibility();
                     }
                     if (driveHealthy && check.s3Healthy()
                             && this.wizard.step() == CreateWizardModel.Step.CONNECT_DRIVE) {
