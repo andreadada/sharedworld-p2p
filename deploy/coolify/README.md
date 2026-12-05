@@ -16,14 +16,16 @@ and linked S3. This deployment keeps that protocol intact.
    and allow uploads up to the configured SharedWorld body limit.
 4. Choose the default storage mode:
    - `SW_ACTIVE_STORAGE_PROVIDER=r2` (default): local filesystem blobs;
-     modified clients skip Google linking for this deployment.
+     modified clients can choose server storage, Google Drive, or linked S3
+     per world. Provide both optional Google OAuth variables to enable Drive
+     in this deployment as well. Without them the Drive link request reports
+     that Google is not configured.
    - `SW_ACTIVE_STORAGE_PROVIDER=google-drive`: supply your own Google OAuth
      client ID and secret, enable Drive API, and register
      `https://YOUR-DOMAIN/storage/google/callback` as a redirect URI.
      Link your account through Minecraft; existing Google Drive appData from
      another OAuth client is not automatically migrated.
-   - Linked S3 continues to use the existing S3 workflow on the Google Drive
-     default profile.
+   - Linked S3 continues to use the existing S3 workflow on either profile.
 5. On each Minecraft client set the custom backend URL in advanced settings, or
    launch with `-Dsharedworld.backendUrl=https://YOUR-DOMAIN`.
 6. Use a disposable world to test initial import, multiplayer join, saving,
@@ -61,7 +63,5 @@ storage quotas.
 
 This branch is an incremental foundation, not a finished P2P release.
 The existing delta protocol already uploads changed packs/deltas and retains
-referenced bases. True peer-to-peer transfer, authentication/discovery, NAT
-traversal, durable fallback, per-world selection across all deployment modes,
-and Minecraft integration tests are still required. No claim is made that
+referenced bases. Forge 1.20.1 includes an authenticated play-channel peer pack prototype with durable cloud fallback. A separate direct NAT-traversal transport, pure P2P-only mode, cross-loader support and Minecraft integration tests are still required. No claim is made that
 a fresh peer can reconstruct a world without access to all necessary data.

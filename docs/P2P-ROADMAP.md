@@ -62,3 +62,7 @@ This prototype requires Forge compilation and actual two-client playtesting.
 The pause menu now has Send world (host) / Sync world (guest). A post-publish
 notice triggers an immediate guest refresh without requiring a new snapshot ID.
 No-change status polling does not announce a transfer. The HUD is Forge-specific.
+
+On an r2-default server, the create wizard offers local server storage,
+Google Drive (requires operator OAuth configuration), and linked S3 per world.
+This preserves existing Drive/S3 world bindings; no automatic migration occurs.

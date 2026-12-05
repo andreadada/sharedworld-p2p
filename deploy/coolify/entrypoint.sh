@@ -6,7 +6,14 @@ case "$SW_PUBLIC_BASE_URL" in https://*) ;; *) echo "SW_PUBLIC_BASE_URL must use
 : "${SW_ACTIVE_STORAGE_PROVIDER:=r2}"
 export SW_ACTIVE_STORAGE_PROVIDER
 case "$SW_ACTIVE_STORAGE_PROVIDER" in
-  r2) ;;
+  r2)
+    if [ -n "${SW_GOOGLE_OAUTH_CLIENT_ID:-}" ] || [ -n "${SW_GOOGLE_OAUTH_CLIENT_SECRET:-}" ]; then
+        : "${SW_GOOGLE_OAUTH_CLIENT_ID:?Google OAuth client ID required}"
+        : "${SW_GOOGLE_OAUTH_CLIENT_SECRET:?Google OAuth client secret required}"
+        : "${SW_GOOGLE_OAUTH_REDIRECT_URI:=${SW_PUBLIC_BASE_URL%/}/storage/google/callback}"
+        export SW_GOOGLE_OAUTH_REDIRECT_URI
+    fi ;;
+
   google-drive)
     : "${SW_GOOGLE_OAUTH_CLIENT_ID:?Google OAuth client ID required}"
     : "${SW_GOOGLE_OAUTH_CLIENT_SECRET:?Google OAuth client secret required}"

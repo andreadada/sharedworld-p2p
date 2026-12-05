@@ -224,6 +224,16 @@ impl StorageLinkService {
             .and_then(|v| v.as_str())
             .and_then(StorageProviderType::parse)
             .unwrap_or(self.provider);
+        if provider == StorageProviderType::GoogleDrive && !self.config.allow_dev_google_oauth
+            && (self.config.google_oauth_client_id.as_deref().is_none_or(str::is_empty)
+                || self.config.google_oauth_client_secret.as_deref().is_none_or(str::is_empty))
+        {
+            return Err(HttpError::new(
+                503,
+                "google_drive_not_configured",
+                "Google Drive is not configured on this server. Ask the administrator or choose another storage provider.",
+            ));
+        }
         if provider == StorageProviderType::S3 && !self.config.s3_link_enabled {
             return Err(HttpError::new(
                 404,
