@@ -12,6 +12,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class SharedWorldPlaySessionTrackerTest {
     @Test
+    void mappingIdentityIsScopedToCurrentOrUnexpiredPendingGuest() {
+        AtomicLong clock = new AtomicLong(1000);
+        SharedWorldPlaySessionTracker tracker = new SharedWorldPlaySessionTracker(clock::get);
+        String world = "world_0123456789abcdef0123456789abcdef";
+        String address = "0123456789abcdef0123456789abcdef.sharedworld.link";
+        String other = "abcdef0123456789abcdef0123456789.sharedworld.link";
+        Object connection = new Object();
+        assertFalse(tracker.ownsMappingAddress(address, connection));
+        tracker.beginGuestConnect(world, "World", "first.e4mc.link", 1);
+        assertTrue(tracker.ownsMappingAddress(address, connection));
+        assertFalse(tracker.ownsMappingAddress(other, connection));
+        assertFalse(tracker.ownsMappingAddress("first.e4mc.link", connection));
+        tracker.onPlayJoin(connection);
+        assertTrue(tracker.ownsMappingAddress(address, connection));
+        assertFalse(tracker.ownsMappingAddress(address, new Object()));
+        tracker.clear();
+        assertFalse(tracker.ownsMappingAddress(address, connection));
+        tracker.beginGuestConnect(world, "World renamed", "second.e4mc.link", 2);
+        clock.addAndGet(SharedWorldPlaySessionTracker.PENDING_GUEST_SESSION_TTL_MS + 1);
+        assertFalse(tracker.ownsMappingAddress(address, connection));
+    }
+
+    @Test
     void staleDisconnectForPreviousConnectionDoesNotClearNewPendingJoin() {
         SharedWorldPlaySessionTracker tracker = new SharedWorldPlaySessionTracker();
         Object oldHandler = new Object();

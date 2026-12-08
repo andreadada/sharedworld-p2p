@@ -1,6 +1,7 @@
 package link.sharedworld.mixin;
 
 import link.sharedworld.util.ClassProbe;
+import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,7 +30,11 @@ final class XaeroHookTargets {
 
     /** Mixin gate: the target class must exist and still define the hooked method. */
     static boolean present(String targetClassName, String methodName, String descriptorOrNull) {
-        boolean present = ClassProbe.definesMethod(targetClassName, XaeroHookTargets.class.getClassLoader(), methodName, descriptorOrNull);
+        boolean expectedStatic = !MINIMAP_NODE_METHOD.equals(methodName);
+        boolean present = ClassProbe.definesMethodMatching(targetClassName, XaeroHookTargets.class.getClassLoader(), methodName,
+                (access, descriptor) -> (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0
+                        && ((access & Opcodes.ACC_STATIC) != 0) == expectedStatic
+                        && (descriptorOrNull == null ? descriptor.endsWith(")Ljava/lang/String;") : descriptorOrNull.equals(descriptor)));
         LOGGER.info("SharedWorld Xaero's diagnostics [mixin-gate]: target={}#{} present={}", targetClassName, methodName, present);
         return present;
     }

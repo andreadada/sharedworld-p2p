@@ -5,7 +5,7 @@ Use disposable instance directories and a disposable shared world; back up exist
 
 ## Forge 1.20.1 / Biohazard (priority)
 
-1. Record the exact SharedWorld, Forge, e4mc, Xaero Minimap, World Map and XaeroPlus versions.
+1. Record the exact SharedWorld, Forge, e4mc, Xaero Minimap, World Map and XaeroPlus versions. The public Biohazard Project Genesis manifest includes Xaeros_Minimap_FP24.2.0_Forge_1.20.jar, XaerosWorldMap_1.39.12_Forge_1.20.jar, e4mc-forge-6.2.1.jar and ftb-teams-forge-2001.3.1.jar; compare the actual instance rather than assuming these versions.
 2. On two clients, open the same shared world through Shared Worlds. Save a distinct waypoint and explore a distinct region on each client.
 3. Close the host normally and wait for final sync. Reopen with a fresh e4mc address, first with the same host, then swap hosts.
 4. Verify each player's own waypoints, explored regions and selected map instance in both roles. Repeat in Nether and End. Restart both games and verify again.
@@ -13,7 +13,7 @@ Use disposable instance directories and a disposable shared world; back up exist
 6. If XaeroPlus is installed, repeat with BASE_DOMAIN and SERVER_NAME settings. Confirm separate Multiplayer_<world id>.sharedworld.link roots.
 7. Test old Xaero folder recovery on a copied profile: same-name file conflicts must be skipped, original files remain intact.
 8. Open ordinary singleplayer, then an unrelated multiplayer server; their normal naming and maps must not change.
-9. Check latest.log for optional mapping hook presence and mod versions. A missing hook is a compatibility gap, not a passing result.
+9. Check latest.log for optional mapping hook presence and mod versions. A missing hook is a compatibility gap, not a passing result. Run `python scripts/probe-mapping-jars.py <instance>/mods` to inspect installed JAR methods without starting Minecraft.
 
 ## Other mods (test individually)
 

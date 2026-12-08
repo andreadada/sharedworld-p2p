@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.nio.file.FileAlreadyExistsException;
 import java.util.UUID;
 
@@ -41,12 +40,17 @@ public final class NativeMappingIds {
             Files.createDirectory(folder);
         }
         Path manager = worldDirectory.resolve(FTB_TEAMS_2001_ID);
+        // Stage complete contents first; never replace the native manager.
+        Path staged = Files.createTempFile(folder, ".sharedworld-ftb-id-", ".tmp");
         try {
-            Files.writeString(manager, "{id:\"" + ftbManagerId(worldId) + "\",extra:{}}\n",
-                    StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+            Files.writeString(staged, "{id:\"" + ftbManagerId(worldId) + "\",extra:{}}\n",
+                    StandardCharsets.UTF_8);
+            Files.move(staged, manager);
             return true;
         } catch (FileAlreadyExistsException alreadyInitialized) {
             return false;
+        } finally {
+            Files.deleteIfExists(staged);
         }
     }
 }
