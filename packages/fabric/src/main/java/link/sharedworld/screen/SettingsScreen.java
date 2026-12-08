@@ -68,6 +68,8 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
     private EditBox apiEndpointBox;
     private Button restoreViewButton;
     private Button chatAddressButton;
+    private Button successBannerButton;
+    private Button recoverMapsButton;
     private String savedApiEndpoint;
     private boolean apiRestartRequired;
     /** Last value persisted to the local config store ("" = none). */
@@ -108,7 +110,7 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
         this.apiEndpointBox = new EditBox(this.font, 0, 0, 240, 20, Component.translatable("screen.sharedworld.api_endpoint"));
         this.apiEndpointBox.setMaxLength(512);
         this.apiEndpointBox.setHint(Component.literal(SharedWorldClientConfigStore.defaultBackendBaseUrl()));
-        this.apiEndpointBox.setValue(this.savedApiEndpoint);
+        this.apiEndpointBox.setValue(config.backendOverrideActive() ? config.resolvedBackendBaseUrl() : this.savedApiEndpoint);
         this.apiEndpointBox.setEditable(!config.backendOverrideActive());
         this.restoreViewButton = Button.builder(this.toggleLabel("screen.sharedworld.restore_view", config.restoreLastMultiplayerView()), button -> {
             config.setRestoreLastMultiplayerView(!config.restoreLastMultiplayerView());
@@ -117,6 +119,17 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
         this.chatAddressButton = Button.builder(this.toggleLabel("screen.sharedworld.chat_address", config.showE4mcAddressInChat()), button -> {
             config.setShowE4mcAddressInChat(!config.showE4mcAddressInChat());
             button.setMessage(this.toggleLabel("screen.sharedworld.chat_address", config.showE4mcAddressInChat()));
+        }).width(240).build();
+
+        this.successBannerButton = Button.builder(this.toggleLabel("screen.sharedworld.success_banners", config.showSuccessBanners()), button -> {
+            config.setShowSuccessBanners(!config.showSuccessBanners());
+            button.setMessage(this.toggleLabel("screen.sharedworld.success_banners", config.showSuccessBanners()));
+        }).width(240).build();
+        this.recoverMapsButton = Button.builder(Component.translatable("screen.sharedworld.recover_maps"), button -> {
+            var selected = this.parent.selectedWorld();
+            if (selected != null) {
+                link.sharedworld.versioned.ClientCompat.setScreen(this.minecraft, new XaeroRecoveryScreen(this, selected.id()));
+            }
         }).width(240).build();
 
         this.tabNavigationBar = link.sharedworld.versioned.TabBarCompat.create(this.tabManager, this.width, this.storageTab, this.advancedTab, this.clientTab);
@@ -414,6 +427,7 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
             boolean onAdvanced = this.tabManager.getCurrentTab() == this.advancedTab;
             boolean onClient = this.tabManager.getCurrentTab() == this.clientTab;
             this.saveButton.visible = onAdvanced || onClient;
+            if (this.recoverMapsButton != null) this.recoverMapsButton.active = !busy && this.parent.selectedWorld() != null;
             this.saveButton.active = !busy && (onAdvanced && this.isAdvancedDirty() && this.isAdvancedValid()
                     || onClient && this.isApiEndpointDirty()
                     && !SharedWorldClientConfigStore.shared().backendOverrideActive()
@@ -582,6 +596,8 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
             consumer.accept(SettingsScreen.this.apiEndpointBox);
             consumer.accept(SettingsScreen.this.restoreViewButton);
             consumer.accept(SettingsScreen.this.chatAddressButton);
+            consumer.accept(SettingsScreen.this.successBannerButton);
+            consumer.accept(SettingsScreen.this.recoverMapsButton);
         }
 
         @Override
@@ -593,7 +609,13 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
             SettingsScreen.this.restoreViewButton.setWidth(width);
             SettingsScreen.this.restoreViewButton.setPosition(left, area.top() + 81);
             SettingsScreen.this.chatAddressButton.setWidth(width);
-            SettingsScreen.this.chatAddressButton.setPosition(left, area.top() + 105);
+            SettingsScreen.this.chatAddressButton.setPosition(left + width / 2 + 2, area.top() + 81);
+            SettingsScreen.this.chatAddressButton.setWidth(Math.max(1, width / 2 - 2));
+            SettingsScreen.this.restoreViewButton.setWidth(Math.max(1, width / 2 - 2));
+            SettingsScreen.this.successBannerButton.setWidth(width);
+            SettingsScreen.this.successBannerButton.setPosition(left, area.top() + 105);
+            SettingsScreen.this.recoverMapsButton.setWidth(width);
+            SettingsScreen.this.recoverMapsButton.setPosition(left, area.top() + 129);
         }
     }
 

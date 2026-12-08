@@ -55,7 +55,7 @@ How data is handled: [privacy policy](https://sharedworld.net/privacy) ·
 
 Open Multiplayer → Shared Worlds → Settings → Client. Set the API base URL for a trusted HTTPS backend (HTTP is accepted for loopback development only); an empty field restores the official backend. Save and restart Minecraft so the HTTP client, realtime channel and session managers all change together. A launcher JVM override (`-Dsharedworld.backendUrl=...`) takes precedence and locks this field. The current backend continues to be used until restart.
 
-The Client tab also allows you to disable restoring the last multiplayer screen and choose whether the e4mc address appears in chat. Both are local preferences and apply immediately. Settings → Advanced still configures the optional custom hosting join address.
+The Client tab also allows you to disable restoring the last multiplayer screen and choose whether the e4mc address appears in chat. Both are local preferences and apply immediately. You can also hide non-critical success banners; warnings and errors remain visible. Settings → Advanced still configures the optional custom hosting join address.
 
 ## Maps, waypoints and changing hosts
 
@@ -70,7 +70,7 @@ If your map looks empty after reconnecting:
 
 1. Join through the Shared Worlds menu rather than entering the temporary e4mc domain directly in Multiplayer.
 2. Verify that every player uses the current compatible SharedWorld build and check the exact mapping-mod versions.
-3. Back up your local map and waypoint folders before moving or importing anything. Old address-based folders may still contain your data; a blank map does not necessarily mean it was deleted.
+3. Back up your local map and waypoint folders. Select the affected shared world, then open Settings → Client → Recover Xaero data. Enter the exact old `Multiplayer_...` directory name and confirm it belongs to that world. The recovery utility copies missing files from the legacy and current Xaero layouts into that world's stable root, preserving old files and skipping conflicts. It does not convert formats, change sub-world IDs or merge conflicting map regions; use Xaero's map selection if an old sub-world remains separate. Only do this while disconnected. A blank map does not necessarily mean your files were deleted.
 4. Report whether the problem occurs on guest reconnect, host-to-guest transition, or both. Include the Minecraft/loader versions, SharedWorld, e4mc, minimap and world-map versions, and relevant `latest.log` excerpts (redact tokens and private connection details).
 
 See [mapping compatibility notes](#mapping-compatibility-status) below.

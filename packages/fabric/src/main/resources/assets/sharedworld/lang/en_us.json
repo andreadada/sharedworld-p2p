@@ -389,6 +389,19 @@
   "screen.sharedworld.api_restart": "API address saved. Restart Minecraft to apply.",
   "screen.sharedworld.api_override": "API URL is locked by the launcher's system property.",
   "screen.sharedworld.api_invalid": "Invalid API URL. Use HTTPS or loopback HTTP.",
-  "screen.sharedworld.restore_view": "Restore last multiplayer screen: %s",
-  "screen.sharedworld.chat_address": "Show e4mc address in chat: %s"
+  "screen.sharedworld.restore_view": "Restore menu: %s",
+  "screen.sharedworld.chat_address": "e4mc chat: %s",
+  "screen.sharedworld.success_banners": "Success messages: %s",
+  "screen.sharedworld.recover_maps": "Recover Xaero data (selected world)",
+  "screen.sharedworld.recovery_title": "Recover Xaero maps and waypoints",
+  "screen.sharedworld.recovery_help": "Enter the old e4mc folder name (Multiplayer_...); only files that do not already exist are copied. Confirm that it is the same world.",
+  "screen.sharedworld.recovery_source": "Old multiplayer folder",
+  "screen.sharedworld.recovery_copy": "Copy missing files",
+  "screen.sharedworld.recovery_confirm": "Confirm same world and copy",
+  "screen.sharedworld.recovery_invalid": "Enter a valid old Multiplayer_ folder name.",
+  "screen.sharedworld.recovery_busy": "Leave the current world before recovering data.",
+  "screen.sharedworld.recovery_running": "Copying local files...",
+  "screen.sharedworld.recovery_result": "Copied: %s, existing or skipped: %s. Original files kept.",
+  "screen.sharedworld.recovery_empty": "No matching old folders found.",
+  "screen.sharedworld.recovery_failed": "Recovery could not finish. Originals were kept. Check latest.log."
 }

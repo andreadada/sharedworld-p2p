@@ -60,6 +60,15 @@ public final class SharedWorldClientConfigStore {
         save();
     }
 
+    public synchronized boolean showSuccessBanners() {
+        return this.state.ui.showSuccessBanners;
+    }
+
+    public synchronized void setShowSuccessBanners(boolean enabled) {
+        this.state.ui.showSuccessBanners = enabled;
+        save();
+    }
+
     public boolean backendOverrideActive() {
         return normalizeBaseUrl(System.getProperty(SharedWorldBackendConstants.BACKEND_URL_SYSTEM_PROPERTY)) != null;
     }
@@ -254,5 +263,6 @@ public final class SharedWorldClientConfigStore {
         private MultiplayerView lastMultiplayerView = MultiplayerView.VANILLA;
         private boolean restoreLastMultiplayerView = true;
         private boolean showE4mcAddressInChat = false;
+        private boolean showSuccessBanners = true;
     }
 }

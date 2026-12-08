@@ -82,13 +82,16 @@ final class SharedWorldClientConfigStoreTest {
         SharedWorldClientConfigStore store = new SharedWorldClientConfigStore(config);
         assertTrue(store.restoreLastMultiplayerView());
         assertFalse(store.showE4mcAddressInChat());
+        assertTrue(store.showSuccessBanners());
         store.rememberSharedWorld();
         assertTrue(store.shouldOpenSharedWorldByDefault());
         store.setRestoreLastMultiplayerView(false);
         store.setShowE4mcAddressInChat(true);
+        store.setShowSuccessBanners(false);
         SharedWorldClientConfigStore reloaded = new SharedWorldClientConfigStore(config);
         assertFalse(reloaded.shouldOpenSharedWorldByDefault());
         assertTrue(reloaded.showE4mcAddressInChat());
+        assertFalse(reloaded.showSuccessBanners());
     }
 
     @Test

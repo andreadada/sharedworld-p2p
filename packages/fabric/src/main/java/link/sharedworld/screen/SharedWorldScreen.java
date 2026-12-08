@@ -350,7 +350,7 @@ public final class SharedWorldScreen extends link.sharedworld.versioned.Versione
         link.sharedworld.versioned.ClientCompat.setScreen(this.minecraft, this.parent);
     }
 
-    private WorldSummaryDto selectedWorld() {
+    WorldSummaryDto selectedWorld() {
         return this.serverList == null ? null : this.serverList.selectedWorld();
     }
 
