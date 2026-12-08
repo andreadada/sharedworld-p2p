@@ -63,6 +63,9 @@ public final class SharedWorldMixinConfigPlugin implements IMixinConfigPlugin {
             return XaeroHookTargets.present(XaeroHookTargets.MINIMAP_NODE_TARGET, XaeroHookTargets.MINIMAP_NODE_METHOD, null);
         }
 
+        if (MappingHookTargets.isMappingMixin(mixinClassName)) {
+            return MappingHookTargets.present(mixinClassName, targetClassName);
+        }
         return true;
     }
 

@@ -1,7 +1,7 @@
 package link.sharedworld.host;
 
 import link.sharedworld.api.SharedWorldModels.WorldSummaryDto;
-import link.sharedworld.integration.XaeroMapCompat;
+import link.sharedworld.integration.MappingCompatibility;
 import link.sharedworld.sync.ManagedWorldStore;
 import link.sharedworld.sync.WorldSyncProgress;
 
@@ -96,8 +96,8 @@ final class HostWorldBootstrap {
         // holding possibly-unpublished progress until the release lane's final
         // upload clears the marker.
         this.worldStore.markLocalChanges(world.id(), resolvedHostPlayerUuid, Instant.now().toString());
-        // Xaero's world id before the map opens, so host and guests share one map instance.
-        XaeroMapCompat.ensureWorldIdFile(worldDirectory);
+        // Initialize supported native IDs before any mapping mod opens its world.
+        MappingCompatibility.prepareHost(worldDirectory, world.id());
         onOpeningWorld.run();
         this.worldOpenController.openExistingWorld(this.worldStore, world, worldDirectory,
                 () -> isActiveStartupAttempt.test(startupAttemptId));

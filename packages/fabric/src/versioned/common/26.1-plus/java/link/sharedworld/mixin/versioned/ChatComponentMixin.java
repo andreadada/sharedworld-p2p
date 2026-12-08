@@ -19,7 +19,7 @@ abstract class ChatComponentMixin {
             cancellable = true
     )
     private void sharedworld$trackClipboardTargets(Component message, CallbackInfo callbackInfo) {
-        if (E4mcDomainTracker.interceptMessage(message)) {
+        if (E4mcDomainTracker.interceptMessage(message, link.sharedworld.SharedWorldClientConfigStore.shared().showE4mcAddressInChat())) {
             callbackInfo.cancel();
         }
     }

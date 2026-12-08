@@ -1,6 +1,7 @@
 package link.sharedworld.screen;
 
 import link.sharedworld.SharedWorldClient;
+import link.sharedworld.SharedWorldClientConfigStore;
 import link.sharedworld.SharedWorldText;
 import link.sharedworld.api.SharedWorldModels.StorageAccountSummaryDto;
 import net.minecraft.client.gui.GuiGraphics;
@@ -41,6 +42,7 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
     private final TabManager tabManager = new TabManager(this::addRenderableWidget, this::removeWidget);
     private final StorageTab storageTab = new StorageTab();
     private final AdvancedTab advancedTab = new AdvancedTab();
+    private final ClientTab clientTab = new ClientTab();
 
     /** Google Drive: provider null on the wire; reconnecting a dead grant needs a forced-consent OAuth round. */
     private final ProviderRow driveRow = new ProviderRow(null, true,
@@ -63,6 +65,12 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
     private Button backButton;
     private Button saveButton;
     private EditBox customJoinBox;
+    private EditBox apiEndpointBox;
+    private Button restoreViewButton;
+    private Button chatAddressButton;
+    private Button successBannerButton;
+    private Button recoverMapsButton;
+    private String savedApiEndpoint;
     /** Last value persisted to the local config store ("" = none). */
     private String savedCustomJoinAddress = "";
 
@@ -79,7 +87,7 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
         this.backButton = footer.addChild(Button.builder(Component.translatable("gui.back"), ignored -> this.onClose())
                 .width(150)
                 .build());
-        this.saveButton = footer.addChild(Button.builder(Component.translatable("screen.sharedworld.save_settings"), ignored -> this.saveAdvancedSettings())
+        this.saveButton = footer.addChild(Button.builder(Component.translatable("screen.sharedworld.save_settings"), ignored -> { if (this.tabManager.getCurrentTab() == this.clientTab) this.saveApiEndpoint(); else this.saveAdvancedSettings(); })
                 .width(150)
                 .build());
         this.layout.visitWidgets(this::addRenderableWidget);
@@ -96,7 +104,34 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
         this.customJoinBox.setHint(SharedWorldText.hint("screen.sharedworld.custom_join_address_hint"));
         this.customJoinBox.setValue(this.savedCustomJoinAddress);
 
-        this.tabNavigationBar = link.sharedworld.versioned.TabBarCompat.create(this.tabManager, this.width, this.storageTab, this.advancedTab);
+        SharedWorldClientConfigStore config = SharedWorldClientConfigStore.shared();
+        this.savedApiEndpoint = config.configuredBackendBaseUrl();
+        this.apiEndpointBox = new EditBox(this.font, 0, 0, 240, 20, Component.translatable("screen.sharedworld.api_endpoint"));
+        this.apiEndpointBox.setMaxLength(512);
+        this.apiEndpointBox.setHint(Component.literal(SharedWorldClientConfigStore.defaultBackendBaseUrl()));
+        this.apiEndpointBox.setValue(config.backendOverrideActive() ? config.resolvedBackendBaseUrl() : this.savedApiEndpoint);
+        this.apiEndpointBox.setEditable(!config.backendOverrideActive());
+        this.restoreViewButton = Button.builder(this.toggleLabel("screen.sharedworld.restore_view", config.restoreLastMultiplayerView()), button -> {
+            config.setRestoreLastMultiplayerView(!config.restoreLastMultiplayerView());
+            button.setMessage(this.toggleLabel("screen.sharedworld.restore_view", config.restoreLastMultiplayerView()));
+        }).width(240).build();
+        this.chatAddressButton = Button.builder(this.toggleLabel("screen.sharedworld.chat_address", config.showE4mcAddressInChat()), button -> {
+            config.setShowE4mcAddressInChat(!config.showE4mcAddressInChat());
+            button.setMessage(this.toggleLabel("screen.sharedworld.chat_address", config.showE4mcAddressInChat()));
+        }).width(240).build();
+
+        this.successBannerButton = Button.builder(this.toggleLabel("screen.sharedworld.success_banners", config.showSuccessBanners()), button -> {
+            config.setShowSuccessBanners(!config.showSuccessBanners());
+            button.setMessage(this.toggleLabel("screen.sharedworld.success_banners", config.showSuccessBanners()));
+        }).width(240).build();
+        this.recoverMapsButton = Button.builder(Component.translatable("screen.sharedworld.recover_maps"), button -> {
+            var selected = this.parent.selectedWorld();
+            if (selected != null) {
+                link.sharedworld.versioned.ClientCompat.setScreen(this.minecraft, new XaeroRecoveryScreen(this, selected.id(), selected.name()));
+            }
+        }).width(240).build();
+
+        this.tabNavigationBar = link.sharedworld.versioned.TabBarCompat.create(this.tabManager, this.width, this.storageTab, this.advancedTab, this.clientTab);
         this.addRenderableWidget(this.tabNavigationBar);
 
         this.updateButtons();
@@ -164,6 +199,8 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
                 this.renderStorageDecorations(guiGraphics);
             } else if (this.tabManager.getCurrentTab() == this.advancedTab) {
                 this.renderAdvancedDecorations(guiGraphics);
+            } else if (this.tabManager.getCurrentTab() == this.clientTab) {
+                this.renderClientDecorations(guiGraphics);
             }
         }
         this.statusBanner.renderBottomCentered(guiGraphics, this.font, this.width / 2, this.height - FOOTER_HEIGHT - 2, Math.min(this.width - 40, 420));
@@ -215,6 +252,43 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
         textTop = WrappedText.draw(guiGraphics, this.font, Component.translatable("screen.sharedworld.custom_join_address_explain_1"), left, textTop, textWidth, 0xFFA0A0A0) + 6;
         textTop = WrappedText.draw(guiGraphics, this.font, Component.translatable("screen.sharedworld.custom_join_address_explain_2"), left, textTop, textWidth, 0xFFA0A0A0) + 6;
         WrappedText.draw(guiGraphics, this.font, Component.translatable("screen.sharedworld.custom_join_address_explain_3"), left, textTop, textWidth, 0xFFA0A0A0);
+    }
+
+    private Component toggleLabel(String key, boolean enabled) {
+        return Component.translatable(key, Component.translatable(enabled ? "options.on" : "options.off"));
+    }
+
+    private boolean isApiEndpointDirty() {
+        return this.apiEndpointBox != null
+                && !this.apiEndpointBox.getValue().trim().equals(this.savedApiEndpoint);
+    }
+
+    private void saveApiEndpoint() {
+        SharedWorldClientConfigStore config = SharedWorldClientConfigStore.shared();
+        if (!this.isApiEndpointDirty() || config.backendOverrideActive()
+                || !SharedWorldClientConfigStore.isValidBackendBaseUrl(this.apiEndpointBox.getValue())) {
+            return;
+        }
+        config.setConfiguredBackendBaseUrl(this.apiEndpointBox.getValue());
+        this.savedApiEndpoint = config.configuredBackendBaseUrl();
+        this.apiEndpointBox.setValue(this.savedApiEndpoint);
+        this.statusBanner.setTransient(SharedWorldStatusBanner.Kind.SUCCESS,
+                Component.translatable("screen.sharedworld.api_restart"), SUCCESS_STATUS_TTL_MS);
+        this.updateButtons();
+    }
+
+    private void renderClientDecorations(GuiGraphics graphics) {
+        int left = this.apiEndpointBox.getX();
+        int top = this.contentArea.top();
+        int width = Math.max(1, this.apiEndpointBox.getWidth());
+        graphics.drawString(this.font, Component.translatable("screen.sharedworld.api_endpoint"), left, top + 8, 0xFFA0A0A0);
+        String note = SharedWorldClientConfigStore.shared().backendOverrideActive()
+                ? "screen.sharedworld.api_override"
+                : !SharedWorldClientConfigStore.isValidBackendBaseUrl(this.apiEndpointBox.getValue())
+                ? "screen.sharedworld.api_invalid"
+                : !java.util.Objects.equals(SharedWorldClient.activeBackendBaseUrl(), SharedWorldClientConfigStore.shared().resolvedBackendBaseUrl())
+                ? "screen.sharedworld.api_restart" : "screen.sharedworld.api_hint";
+        WrappedText.draw(graphics, this.font, Component.translatable(note), left, top + 45, width, 0xFFA0A0A0);
     }
 
     private boolean isAdvancedDirty() {
@@ -350,8 +424,13 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
         }
         if (this.saveButton != null) {
             boolean onAdvanced = this.tabManager.getCurrentTab() == this.advancedTab;
-            this.saveButton.visible = onAdvanced;
-            this.saveButton.active = onAdvanced && this.isAdvancedDirty() && this.isAdvancedValid();
+            boolean onClient = this.tabManager.getCurrentTab() == this.clientTab;
+            this.saveButton.visible = onAdvanced || onClient;
+            if (this.recoverMapsButton != null) this.recoverMapsButton.active = !busy && this.parent.selectedWorld() != null;
+            this.saveButton.active = !busy && (onAdvanced && this.isAdvancedDirty() && this.isAdvancedValid()
+                    || onClient && this.isApiEndpointDirty()
+                    && !SharedWorldClientConfigStore.shared().backendOverrideActive()
+                    && SharedWorldClientConfigStore.isValidBackendBaseUrl(this.apiEndpointBox.getValue()));
         }
     }
 
@@ -497,6 +576,45 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
             SettingsScreen.this.driveRow.layout(centerX, top + 24);
             SettingsScreen.this.s3Row.layout(centerX, top + 74);
             SettingsScreen.this.deleteAllButton.setPosition(centerX - 100, top + 108);
+        }
+    }
+
+    private final class ClientTab extends link.sharedworld.versioned.VersionedTab {
+        @Override
+        public Component getTabTitle() {
+            return Component.translatable("screen.sharedworld.tab_client");
+        }
+
+        @Override
+        protected Component sharedworldTabExtraNarration() {
+            return this.getTabTitle();
+        }
+
+        @Override
+        public void visitChildren(Consumer<AbstractWidget> consumer) {
+            consumer.accept(SettingsScreen.this.apiEndpointBox);
+            consumer.accept(SettingsScreen.this.restoreViewButton);
+            consumer.accept(SettingsScreen.this.chatAddressButton);
+            consumer.accept(SettingsScreen.this.successBannerButton);
+            consumer.accept(SettingsScreen.this.recoverMapsButton);
+        }
+
+        @Override
+        public void doLayout(ScreenRectangle area) {
+            int width = Math.max(1, Math.min(240, area.width() - 24));
+            int left = (SettingsScreen.this.width - width) / 2;
+            SettingsScreen.this.apiEndpointBox.setWidth(width);
+            SettingsScreen.this.apiEndpointBox.setPosition(left, area.top() + 21);
+            SettingsScreen.this.restoreViewButton.setWidth(width);
+            SettingsScreen.this.restoreViewButton.setPosition(left, area.top() + 72);
+            SettingsScreen.this.chatAddressButton.setWidth(width);
+            SettingsScreen.this.chatAddressButton.setPosition(left + width / 2 + 2, area.top() + 72);
+            SettingsScreen.this.chatAddressButton.setWidth(Math.max(1, width / 2 - 2));
+            SettingsScreen.this.restoreViewButton.setWidth(Math.max(1, width / 2 - 2));
+            SettingsScreen.this.successBannerButton.setWidth(Math.max(1, width / 2 - 2));
+            SettingsScreen.this.successBannerButton.setPosition(left, area.top() + 96);
+            SettingsScreen.this.recoverMapsButton.setWidth(Math.max(1, width / 2 - 2));
+            SettingsScreen.this.recoverMapsButton.setPosition(left + width / 2 + 2, area.top() + 96);
         }
     }
 

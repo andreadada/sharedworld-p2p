@@ -110,7 +110,7 @@ public final class SharedWorldStatusBanner {
      * never collides with the footer below it.
      */
     public void renderBottomCentered(GuiGraphics guiGraphics, Font font, int centerX, int bottomY, int maxWidth) {
-        if (!this.isVisible()) {
+        if (!this.isVisible() || (this.kind == Kind.SUCCESS && !link.sharedworld.SharedWorldClientConfigStore.shared().showSuccessBanners())) {
             return;
         }
         List<FormattedCharSequence> lines = font.split(this.message, Math.max(50, maxWidth));

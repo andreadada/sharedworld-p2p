@@ -1,0 +1,156 @@
+name: SharedWorld fork validation
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sharedworld-validation-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  forge:
+    name: Forge 1.20.1 (Biohazard)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Resolve Gradle dependencies
+        working-directory: packages/fabric/forge
+        run: |
+          for attempt in 1 2 3; do
+            if bash gradlew --no-daemon --stacktrace -PsharedworldMcBucket=1.20.1 help; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 5
+          done
+      # Preserve the previously passing Forge headless suite. Minecraft client
+      # verification of SharedWorldConnectorTest needs a client-capable harness.
+      - name: Forge targeted regression tests
+        working-directory: packages/fabric/forge
+        run: |
+          bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 test \
+            --tests 'link.sharedworld.integration.E4mcDomainTrackerTest' \
+            --tests 'link.sharedworld.integration.JoinTargetValidationTest' \
+            --tests 'link.sharedworld.sync.SharedWorldPackTest' \
+            --tests 'link.sharedworld.sync.SafeWorldPathTest' \
+            --tests 'link.sharedworld.sync.ArtifactDeltaEngine*Test' \
+            --tests 'link.sharedworld.sync.VerifiedPackCacheTest' \
+            --tests 'link.sharedworld.sync.PeerPackTransportTest' \
+            --tests 'link.sharedworld.sync.WorldSyncCoordinator*Test' \
+            --tests 'link.sharedworld.screen.SharedWorldCreateFlowTest' \
+            --tests 'link.sharedworld.screen.CreateWizardModelTest' \
+            --tests 'link.sharedworld.SharedWorldClientConfigStoreTest' \
+            --tests 'link.sharedworld.SharedWorldPlaySessionTrackerTest' \
+            --tests 'link.sharedworld.integration.SharedWorldJoinIdentityTest' \
+            --tests 'link.sharedworld.integration.XaeroLegacyRecoveryTest' \
+            --tests 'link.sharedworld.integration.XaeroMapCompatTest' \
+            --tests 'link.sharedworld.integration.NativeMappingIdsTest' \
+            --tests 'link.sharedworld.mixin.MappingHookTargetsTest' \
+            --tests 'link.sharedworld.sync.LocalOnlyPathsTest' \
+            --tests 'link.sharedworld.SharedWorldLocalizationParityTest'
+      - name: Build Forge distribution
+        working-directory: packages/fabric/forge
+        run: bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 build -x test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forge-test-reports
+          path: packages/fabric/forge/build/test-results/test/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sharedworld-forge-1.20.1
+          path: |
+            packages/fabric/forge/build/libs/*.jar
+            !packages/fabric/forge/build/libs/*-sources.jar
+            !packages/fabric/forge/build/libs/*-dev-*.jar
+          if-no-files-found: error
+  client:
+    name: ${{ matrix.loader }} ${{ matrix.bucket }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {loader: Fabric, bucket: '1.20.1', dir: packages/fabric, java: '21'}
+          - {loader: Fabric, bucket: '1.21.1', dir: packages/fabric, java: '21'}
+          - {loader: Fabric, bucket: '1.21.6', dir: packages/fabric, java: '21'}
+          - {loader: Fabric, bucket: '1.21.9', dir: packages/fabric, java: '21'}
+          - {loader: Fabric, bucket: '1.21.11', dir: packages/fabric, java: '21'}
+          - {loader: NeoForge, bucket: '1.21.1', dir: packages/fabric/neoforge, java: '21'}
+          - {loader: NeoForge, bucket: '1.21.6', dir: packages/fabric/neoforge, java: '21'}
+          - {loader: NeoForge, bucket: '1.21.9', dir: packages/fabric/neoforge, java: '21'}
+          - {loader: NeoForge, bucket: '1.21.11', dir: packages/fabric/neoforge, java: '21'}
+          - {loader: Fabric, bucket: '26.1', dir: packages/fabric/modern, java: '25'}
+          - {loader: Fabric, bucket: '26.2', dir: packages/fabric/modern, java: '25'}
+          - {loader: Fabric, bucket: '26.3', dir: packages/fabric/modern, java: '25'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile and run tests
+        working-directory: ${{ matrix.dir }}
+        env:
+          MC_BUCKET: ${{ matrix.bucket }}
+        run: |
+          if [ -f ./gradlew ]; then wrapper=./gradlew; else wrapper=../../gradlew; fi
+          # CI tests production code: skip the optional login-bypass/dev-e2e runtime
+          # jars, which Loom otherwise checksums before their tasks can create them.
+          # Separate setup from compilation. A failed setup may leave incomplete
+          # Loom downloads; refresh only on retry, never disable verification.
+          for attempt in 1 2 3; do
+            if [ "$attempt" = 1 ]; then refresh=(); else refresh=(--refresh-dependencies); fi
+            if bash "$wrapper" --no-daemon --stacktrace "${refresh[@]}" "-PsharedworldMcBucket=$MC_BUCKET" -PsharedworldSkipDevHelperRuntime=true help; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
+          bash "$wrapper" --no-daemon --stacktrace "-PsharedworldMcBucket=$MC_BUCKET" -PsharedworldSkipDevHelperRuntime=true test build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests-${{ matrix.loader }}-${{ matrix.bucket }}
+          path: ${{ matrix.dir }}/build/test-results/test/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sharedworld-${{ matrix.loader }}-${{ matrix.bucket }}
+          path: |
+            ${{ matrix.dir }}/build/libs/*.jar
+            !${{ matrix.dir }}/build/libs/*-sources.jar
+            !${{ matrix.dir }}/build/libs/*-dev-*.jar
+          if-no-files-found: error
+  server:
+    name: Backend Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust test suite
+        working-directory: packages/server
+        run: |
+          cargo build --locked -p swcore -p swedge --features swcore/testkit
+          cargo test --locked --workspace --features swcore/testkit
+      - name: Container smoke test (self-host deployment branches)
+        if: ${{ hashFiles('Dockerfile', 'deploy/coolify/entrypoint.sh') != '' }}
+        run: |
+          test -f Dockerfile
+          sh -n deploy/coolify/entrypoint.sh
+          docker build -t sharedworld-fork:test .
+          docker run -d --name sw-test -e SW_PUBLIC_BASE_URL=https://sharedworld.example -e SW_ACTIVE_STORAGE_PROVIDER=r2 sharedworld-fork:test
+          trap 'docker logs sw-test; docker rm -f sw-test' EXIT
+          for i in $(seq 1 30); do
+            if docker exec sw-test curl -fsS http://127.0.0.1:9464/healthz; then exit 0; fi
+            sleep 2
+          done
+          exit 1

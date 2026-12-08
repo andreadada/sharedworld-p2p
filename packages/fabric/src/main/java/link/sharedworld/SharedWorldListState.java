@@ -24,6 +24,19 @@ public final class SharedWorldListState {
         return new ArrayList<>(this.state.cachedWorlds);
     }
 
+    /** Do not show cached worlds from a different backend after a restart. */
+    public synchronized void scopeToBackend(String baseUrl) {
+        if (java.util.Objects.equals(this.state.backendBaseUrl, baseUrl)) {
+            return;
+        }
+        // Unscoped legacy caches can only safely be retained on the official backend.
+        if (this.state.backendBaseUrl != null || !SharedWorldBackendConstants.DEFAULT_BASE_URL.equals(baseUrl)) {
+            this.state = new State();
+        }
+        this.state.backendBaseUrl = baseUrl;
+        save();
+    }
+
     public synchronized String selectedWorldId() {
         return this.state.selectedWorldId;
     }
@@ -136,6 +149,7 @@ public final class SharedWorldListState {
     }
 
     private static final class State {
+        private String backendBaseUrl;
         private List<WorldSummaryDto> cachedWorlds = new ArrayList<>();
         private List<String> orderedWorldIds = new ArrayList<>();
         private String selectedWorldId;

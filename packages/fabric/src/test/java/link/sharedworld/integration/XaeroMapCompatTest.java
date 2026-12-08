@@ -25,6 +25,16 @@ final class XaeroMapCompatTest {
     }
 
     @Test
+    void missingIdIsStableAcrossIndependentCopiesAndMalformedIdIsNotOverwritten() throws IOException {
+        Path a = Files.createDirectories(this.tempDir.resolve("peer-a/world_abc"));
+        Path b = Files.createDirectories(this.tempDir.resolve("peer-b/world_abc"));
+        assertEquals(XaeroMapCompat.ensureWorldId(a), XaeroMapCompat.ensureWorldId(b));
+        Files.writeString(a.resolve(XaeroMapCompat.WORLD_ID_FILE), "id:corrupted");
+        assertNull(XaeroMapCompat.ensureWorldId(a));
+        assertEquals("id:corrupted", Files.readString(a.resolve(XaeroMapCompat.WORLD_ID_FILE)));
+    }
+
+    @Test
     void anExistingIdIsReusedAndAMissingOneIsWrittenOnce() throws IOException {
         Path world = Files.createDirectories(this.tempDir.resolve("world_abc"));
         Files.writeString(world.resolve(XaeroMapCompat.WORLD_ID_FILE), "id:7");

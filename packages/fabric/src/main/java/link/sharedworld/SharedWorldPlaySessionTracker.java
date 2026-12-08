@@ -180,6 +180,20 @@ public final class SharedWorldPlaySessionTracker {
         clearCurrentConnectionKey();
     }
 
+    /** Mapping mods may open before the loader PLAY-join event. Bind pending
+     * metadata by exact identity and TTL, never by display name or old tunnel. */
+    public synchronized boolean ownsMappingAddress(String address, Object connectionKey) {
+        if (!link.sharedworld.integration.SharedWorldJoinIdentity.isCanonicalAddress(address)) return false;
+        if (this.activeSession != null && this.activeSession.role() == SessionRole.GUEST
+                && this.activeSession.matchesConnectionKey(connectionKey)
+                && address.equals(link.sharedworld.integration.SharedWorldJoinIdentity.serverAddress(this.activeSession.worldId()))) {
+            return true;
+        }
+        return this.pendingGuestSession != null
+                && this.clock.getAsLong() - this.pendingGuestSession.armedAtMillis() <= PENDING_GUEST_SESSION_TTL_MS
+                && address.equals(link.sharedworld.integration.SharedWorldJoinIdentity.serverAddress(this.pendingGuestSession.worldId()));
+    }
+
     public synchronized ActiveWorldSession currentSession() {
         return currentSessionInternal(null, false);
     }

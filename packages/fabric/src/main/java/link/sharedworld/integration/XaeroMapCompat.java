@@ -1,9 +1,6 @@
 package link.sharedworld.integration;
 
-import link.sharedworld.host.SharedWorldServerIdentity;
 import link.sharedworld.platform.SharedWorldPlatform;
-import net.minecraft.client.Minecraft;
-import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -11,7 +8,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Random;
+import java.util.UUID;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.FileAlreadyExistsException;
 
 /**
  * Makes Xaero's Minimap and World Map treat a hosted shared world the way they
@@ -101,16 +100,25 @@ public final class XaeroMapCompat {
         Path file = worldDirectory.resolve(WORLD_ID_FILE);
         if (Files.isRegularFile(file)) {
             Integer parsed = parseWorldId(Files.readString(file, StandardCharsets.UTF_8));
-            if (parsed != null) {
-                return parsed;
-            }
+            if (parsed == null) LOGGER.warn("SharedWorld found an unreadable Xaero world ID in {}; preserving it", file);
+            // Never replace an existing identifier, even if it is malformed. A new
+            // identifier can orphan a player's previously explored map and waypoints.
+            return parsed;
         }
         if (!Files.isDirectory(worldDirectory)) {
             return null;
         }
-        int id = new Random().nextInt();
-        Files.writeString(file, "id:" + id, StandardCharsets.UTF_8);
-        return id;
+        // Managed working copies have the same immutable directory name on all
+        // peers. If a snapshot predates xaeromap.txt, independent first hosts
+        // must still generate the same identifier. Existing valid IDs win.
+        int id = UUID.nameUUIDFromBytes(("sharedworld:xaero:" + worldDirectory.getFileName())
+                .getBytes(StandardCharsets.UTF_8)).hashCode();
+        try {
+            Files.writeString(file, "id:" + id, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+            return id;
+        } catch (FileAlreadyExistsException concurrentCreation) {
+            return parseWorldId(Files.readString(file, StandardCharsets.UTF_8));
+        }
     }
 
     /** Xaero's format: one {@code key:value} per line, {@code id} being the level id. */
@@ -133,14 +141,6 @@ public final class XaeroMapCompat {
     }
 
     private static Path managedServerRoot() {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft == null) {
-            return null;
-        }
-        MinecraftServer server = minecraft.getSingleplayerServer();
-        if (server == null || !SharedWorldServerIdentity.isManagedWorldServer(server)) {
-            return null;
-        }
-        return SharedWorldServerIdentity.serverRoot(server);
+        return MappingWorldContext.managedHostRoot();
     }
 }

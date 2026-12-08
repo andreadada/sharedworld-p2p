@@ -36,6 +36,7 @@ public final class SharedWorldClient {
     private static final SharedWorldListState LIST_STATE = new SharedWorldListState();
     private static final SharedWorldCustomIconStore CUSTOM_ICON_STORE = new SharedWorldCustomIconStore();
     private static SharedWorldApiClient apiClient;
+    private static String activeBackendBaseUrl;
     private static SharedWorldHostingManager hostingManager;
     private static SharedWorldReleaseCoordinator releaseCoordinator;
     private static SharedWorldPresenceManager presenceManager;
@@ -55,7 +56,9 @@ public final class SharedWorldClient {
         SharedWorldE4mcCompatibility.logClientInitPhase("init-start");
         link.sharedworld.versioned.ScreenBackdropCompat.install();
         RuntimePlayerIdentity.resolveBackendPlayerUuidWithHyphens(Minecraft.getInstance().getUser());
-        apiClient = new SharedWorldApiClient(SharedWorldClientConfigStore.shared().resolvedBackendBaseUrl());
+        activeBackendBaseUrl = SharedWorldClientConfigStore.shared().resolvedBackendBaseUrl();
+        LIST_STATE.scopeToBackend(activeBackendBaseUrl);
+        apiClient = new SharedWorldApiClient(activeBackendBaseUrl);
         apiClient.setSessionPersistence(SharedWorldSessionStore.shared());
         HostPlayerIdentity hostPlayerIdentity = apiClient::authenticatedWorldPlayerUuidWithHyphens;
         hostingManager = new SharedWorldHostingManager(
@@ -70,7 +73,7 @@ public final class SharedWorldClient {
         guestCacheWarmer = new SharedWorldGuestCacheWarmer(apiClient, hostPlayerIdentity);
         sessionCoordinator = new SharedWorldSessionCoordinator(apiClient);
         pushChannel = new link.sharedworld.realtime.SharedWorldPushChannel(
-                SharedWorldClientConfigStore.shared().resolvedBackendBaseUrl(),
+                activeBackendBaseUrl,
                 new link.sharedworld.realtime.JdkWebSocketConnector(),
                 () -> apiClient.ensureSession().token(),
                 java.util.concurrent.Executors.newSingleThreadScheduledExecutor((runnable) -> {
@@ -169,6 +172,14 @@ public final class SharedWorldClient {
         // Reclaim staging copies and partial download temps a crashed or killed
         // client left behind; off the render thread since it walks world dirs.
         IO_EXECUTOR.execute(() -> new link.sharedworld.sync.ManagedWorldStore().pruneTransientArtifacts());
+        // Diagnostics only: adapters must never load absent mapping-mod classes.
+        for (String id : java.util.List.of("xaerominimap", "xaeroworldmap", "xaeroplus",
+                "journeymap", "ftbchunks", "ftbteams", "voxelmap", "bobby", "distanthorizons", "voxy")) {
+            if (link.sharedworld.platform.SharedWorldPlatform.get().isModLoaded(id)) {
+                LOGGER.info("SharedWorld mapping mod: {} {}", id,
+                        link.sharedworld.platform.SharedWorldPlatform.get().modVersion(id).orElse("unknown"));
+            }
+        }
         SharedWorldE4mcCompatibility.logClientInitPhase("init-complete");
     }
 
@@ -319,6 +330,10 @@ public final class SharedWorldClient {
         guestCacheWarmer.onDisconnect(session);
         SharedWorldPlaySessionTracker.RecoverySession recoverySession = PLAY_SESSION_TRACKER.onDisconnect();
         sessionCoordinator.onUnexpectedGuestDisconnect(recoverySession);
+    }
+
+    public static String activeBackendBaseUrl() {
+        return activeBackendBaseUrl;
     }
 
     public static SharedWorldApiClient apiClient() {

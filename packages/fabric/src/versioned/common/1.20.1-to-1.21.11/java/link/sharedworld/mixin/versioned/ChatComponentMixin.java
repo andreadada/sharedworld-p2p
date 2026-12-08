@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ChatComponentMixin {
     @Inject(method = "addMessage(Lnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true)
     private void sharedworld$trackClipboardTargets(Component message, CallbackInfo callbackInfo) {
-        if (E4mcDomainTracker.interceptMessage(message)) {
+        if (E4mcDomainTracker.interceptMessage(message, link.sharedworld.SharedWorldClientConfigStore.shared().showE4mcAddressInChat())) {
             callbackInfo.cancel();
         }
     }

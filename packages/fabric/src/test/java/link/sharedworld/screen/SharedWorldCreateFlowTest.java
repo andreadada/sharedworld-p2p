@@ -5,6 +5,7 @@ import link.sharedworld.api.SharedWorldModels.CreateWorldResultDto;
 import link.sharedworld.api.SharedWorldModels.StorageLinkSessionDto;
 import link.sharedworld.api.SharedWorldModels.WorldDetailsDto;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -123,12 +124,12 @@ final class SharedWorldCreateFlowTest {
                     new InitialSnapshotUploadPipeline.ProgressSink() {
                         @Override
                         public void updateDeterminate(Component label, String phase, double targetFraction, Long bytesDone, Long bytesTotal) {
-                            progressEvents.add("determinate:" + phase + ":" + label.getString());
+                            progressEvents.add("determinate:" + phase + ":" + translationKey(label));
                         }
 
                         @Override
                         public void updateIndeterminate(Component label, String phase) {
-                            progressEvents.add("indeterminate:" + phase + ":" + label.getString());
+                            progressEvents.add("indeterminate:" + phase + ":" + translationKey(label));
                         }
                     }
             );
@@ -248,6 +249,12 @@ final class SharedWorldCreateFlowTest {
         } finally {
             deleteTree(root);
         }
+    }
+
+    // Inspect the untranslated component instead of invoking Language.getInstance(),
+    // which bootstraps signed Forge client classes in a headless JVM.
+    private static String translationKey(Component label) {
+        return org.junit.jupiter.api.Assertions.assertInstanceOf(TranslatableContents.class, label.getContents()).getKey();
     }
 
     private static CreateSharedWorldScreen.CreateRequest request(Path source) {
