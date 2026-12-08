@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
@@ -100,8 +101,20 @@ public final class XaeroLegacyRecovery {
                     return FileVisitResult.CONTINUE;
                 }
                 try {
-                    Files.copy(file, target, LinkOption.NOFOLLOW_LINKS);
-                    counts[1]++;
+                    if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                        counts[2]++;
+                        return FileVisitResult.CONTINUE;
+                    }
+                    // A failed copy must not leave a partial destination which
+                    // a later recovery would mistake for a complete file.
+                    Path temporary = Files.createTempFile(target.getParent(), ".sharedworld-recovery-", ".tmp");
+                    try {
+                        Files.copy(file, temporary, StandardCopyOption.REPLACE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+                        Files.move(temporary, target);
+                        counts[1]++;
+                    } finally {
+                        Files.deleteIfExists(temporary);
+                    }
                 } catch (FileAlreadyExistsException exists) {
                     counts[2]++;
                 }

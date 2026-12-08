@@ -71,7 +71,6 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
     private Button successBannerButton;
     private Button recoverMapsButton;
     private String savedApiEndpoint;
-    private boolean apiRestartRequired;
     /** Last value persisted to the local config store ("" = none). */
     private String savedCustomJoinAddress = "";
 
@@ -128,7 +127,7 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
         this.recoverMapsButton = Button.builder(Component.translatable("screen.sharedworld.recover_maps"), button -> {
             var selected = this.parent.selectedWorld();
             if (selected != null) {
-                link.sharedworld.versioned.ClientCompat.setScreen(this.minecraft, new XaeroRecoveryScreen(this, selected.id()));
+                link.sharedworld.versioned.ClientCompat.setScreen(this.minecraft, new XaeroRecoveryScreen(this, selected.id(), selected.name()));
             }
         }).width(240).build();
 
@@ -273,7 +272,6 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
         config.setConfiguredBackendBaseUrl(this.apiEndpointBox.getValue());
         this.savedApiEndpoint = config.configuredBackendBaseUrl();
         this.apiEndpointBox.setValue(this.savedApiEndpoint);
-        this.apiRestartRequired = true;
         this.statusBanner.setTransient(SharedWorldStatusBanner.Kind.SUCCESS,
                 Component.translatable("screen.sharedworld.api_restart"), SUCCESS_STATUS_TTL_MS);
         this.updateButtons();
@@ -288,7 +286,8 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
                 ? "screen.sharedworld.api_override"
                 : !SharedWorldClientConfigStore.isValidBackendBaseUrl(this.apiEndpointBox.getValue())
                 ? "screen.sharedworld.api_invalid"
-                : this.apiRestartRequired ? "screen.sharedworld.api_restart" : "screen.sharedworld.api_hint";
+                : !java.util.Objects.equals(SharedWorldClient.activeBackendBaseUrl(), SharedWorldClientConfigStore.shared().resolvedBackendBaseUrl())
+                ? "screen.sharedworld.api_restart" : "screen.sharedworld.api_hint";
         WrappedText.draw(graphics, this.font, Component.translatable(note), left, top + 45, width, 0xFFA0A0A0);
     }
 
@@ -607,15 +606,15 @@ public final class SettingsScreen extends link.sharedworld.versioned.VersionedSc
             SettingsScreen.this.apiEndpointBox.setWidth(width);
             SettingsScreen.this.apiEndpointBox.setPosition(left, area.top() + 21);
             SettingsScreen.this.restoreViewButton.setWidth(width);
-            SettingsScreen.this.restoreViewButton.setPosition(left, area.top() + 81);
+            SettingsScreen.this.restoreViewButton.setPosition(left, area.top() + 72);
             SettingsScreen.this.chatAddressButton.setWidth(width);
-            SettingsScreen.this.chatAddressButton.setPosition(left + width / 2 + 2, area.top() + 81);
+            SettingsScreen.this.chatAddressButton.setPosition(left + width / 2 + 2, area.top() + 72);
             SettingsScreen.this.chatAddressButton.setWidth(Math.max(1, width / 2 - 2));
             SettingsScreen.this.restoreViewButton.setWidth(Math.max(1, width / 2 - 2));
-            SettingsScreen.this.successBannerButton.setWidth(width);
-            SettingsScreen.this.successBannerButton.setPosition(left, area.top() + 105);
-            SettingsScreen.this.recoverMapsButton.setWidth(width);
-            SettingsScreen.this.recoverMapsButton.setPosition(left, area.top() + 129);
+            SettingsScreen.this.successBannerButton.setWidth(Math.max(1, width / 2 - 2));
+            SettingsScreen.this.successBannerButton.setPosition(left, area.top() + 96);
+            SettingsScreen.this.recoverMapsButton.setWidth(Math.max(1, width / 2 - 2));
+            SettingsScreen.this.recoverMapsButton.setPosition(left + width / 2 + 2, area.top() + 96);
         }
     }
 

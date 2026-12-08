@@ -40,6 +40,11 @@ public final class SharedWorldJoinIdentity {
         return cleaned + "." + DOMAIN;
     }
 
+    /** Do not put unrelated/direct connections into one "unknown" map. */
+    public static String metadataAddress(String worldId, String actualTarget) {
+        return worldId == null || worldId.isBlank() ? actualTarget : serverAddress(worldId);
+    }
+
     /** The folder both Xaero's mods derive from that address for a multiplayer session. */
     public static String xaeroMultiplayerRoot(String worldId) {
         return "Multiplayer_" + serverAddress(worldId);

@@ -17,7 +17,7 @@ public final class ConnectCompat {
         // The address resolves and connects; ServerData only names the session
         // for Minecraft and for mods keying per-server data, so it gets the
         // stable per-world identity instead of the changing join target.
-        String identity = SharedWorldJoinIdentity.serverAddress(worldId);
+        String identity = SharedWorldJoinIdentity.metadataAddress(worldId, target);
         ServerData serverData = new ServerData(identity, identity, ServerData.Type.OTHER);
         ConnectScreen.startConnecting(parent, minecraft, address, serverData, false, null);
     }

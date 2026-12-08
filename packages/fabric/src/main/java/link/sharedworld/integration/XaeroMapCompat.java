@@ -103,6 +103,7 @@ public final class XaeroMapCompat {
         Path file = worldDirectory.resolve(WORLD_ID_FILE);
         if (Files.isRegularFile(file)) {
             Integer parsed = parseWorldId(Files.readString(file, StandardCharsets.UTF_8));
+            if (parsed == null) LOGGER.warn("SharedWorld found an unreadable Xaero world ID in {}; preserving it", file);
             // Never replace an existing identifier, even if it is malformed. A new
             // identifier can orphan a player's previously explored map and waypoints.
             return parsed;

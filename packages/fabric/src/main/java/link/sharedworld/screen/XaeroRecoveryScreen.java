@@ -16,6 +16,7 @@ import java.util.concurrent.CompletionException;
 public final class XaeroRecoveryScreen extends link.sharedworld.versioned.VersionedScreen {
     private final SettingsScreen parent;
     private final String worldId;
+    private final String worldName;
     private final SharedWorldStatusBanner banner = new SharedWorldStatusBanner();
     private EditBox source;
     private Button copy;
@@ -24,10 +25,11 @@ public final class XaeroRecoveryScreen extends link.sharedworld.versioned.Versio
     private String confirmedSource;
     private String entered = "";
 
-    public XaeroRecoveryScreen(SettingsScreen parent, String worldId) {
+    public XaeroRecoveryScreen(SettingsScreen parent, String worldId, String worldName) {
         super(Component.translatable("screen.sharedworld.recovery_title"));
         this.parent = parent;
         this.worldId = worldId;
+        this.worldName = worldName;
     }
 
     @Override
@@ -38,6 +40,7 @@ public final class XaeroRecoveryScreen extends link.sharedworld.versioned.Versio
         this.source = new EditBox(this.font, left, top + 55, w, 20, Component.translatable("screen.sharedworld.recovery_source"));
         this.source.setMaxLength(251);
         this.source.setValue(this.entered);
+        this.source.setHint(Component.literal("Multiplayer_old.e4mc.link"));
         this.source.setResponder(value -> {
             this.entered = value;
             this.confirmedSource = null;
@@ -73,8 +76,9 @@ public final class XaeroRecoveryScreen extends link.sharedworld.versioned.Versio
         int left = this.source.getX();
         int top = this.source.getY() - 55;
         graphics.drawCenteredString(this.font, this.title, this.width / 2, top, 0xFFFFFFFF);
+        graphics.drawCenteredString(this.font, this.font.plainSubstrByWidth(this.worldName, w), this.width / 2, top + 12, 0xFFB8C5D6);
         WrappedText.draw(graphics, this.font, Component.translatable("screen.sharedworld.recovery_help"),
-                left, top + 14, w, 0xFFA0A0A0);
+                left, top + 24, w, 0xFFA0A0A0);
         super.render(graphics, mouseX, mouseY, delta);
         this.banner.renderBottomCentered(graphics, this.font, this.width / 2, this.height - 31, w);
     }

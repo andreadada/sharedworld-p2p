@@ -86,6 +86,18 @@ See [mapping compatibility notes](#mapping-compatibility-status) below.
 | VoxelMap | Investigate server/sub-world and waypoint storage on supported builds | Not verified |
 | [Bobby](https://github.com/Johni0702/bobby) / Distant Horizons | Stable guest metadata may help local caches; host/guest behavior is version-specific | Not verified across role changes |
 
+## Mapping compatibility validation
+
+The stable guest address is shared by all clients; it is not a DNS endpoint and should not be entered into the vanilla server list. It deliberately does not follow the world's display name or e4mc tunnel.
+
+- **Xaero:** the optional mixin gates log their actual class/method availability in `latest.log`. Compare the installed Minimap and World Map versions, and the map/sub-world chosen in the UI. The source supports the detected hooks, not arbitrary future or old releases. Newly missing Xaero IDs are deterministic across peers; existing IDs are never replaced.
+- **JourneyMap:** [5.9 server documentation](https://teamjm.github.io/journeymap-docs/5.9.x/server/installing/) specifies its own server World ID. Do not silently overwrite it; host and guest paths must be tested separately.
+- **FTB Chunks:** its [client storage identity is the FTB Teams manager UUID](https://github.com/FTBTeam/FTB-Mods-Issues/issues/2117). Keep native world data in snapshots rather than rewriting team UUIDs or claims.
+- **Bobby, VoxelMap, Distant Horizons and Voxy:** preserve the stable guest identity where the mod uses Minecraft server metadata. The existing snapshot exclusion for local DH/Voxy caches remains intact. No database or map-file format conversion is attempted.
+- **XaeroPlus:** validate its installed version together with both base Xaero mods. It is not a substitute for the base map's world ID.
+
+These integrations are not all certified; the optional mods need loader/version-specific runtime validation. SharedWorld logs detected mapping mod IDs and versions at startup for reports.
+
 ## Contributing
 
 The Minecraft client code is in `packages/fabric` (shared code plus loader-specific projects); the Rust server is in `packages/server`. See the [client development notes](packages/fabric/README.md) and [legacy worker notes](packages/backend/README.md) for details.
