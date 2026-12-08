@@ -141,8 +141,8 @@ jobs:
         run: |
           cargo build --locked -p swcore -p swedge --features swcore/testkit
           cargo test --locked --workspace --features swcore/testkit
-      - name: Container smoke test (self-host deployment branches)
-        if: ${{ hashFiles('Dockerfile', 'deploy/coolify/entrypoint.sh') != '' }}
+      - name: Container smoke test (self-host deployment)
+        if: ${{ hashFiles('Dockerfile') != '' && hashFiles('deploy/coolify/entrypoint.sh') != '' }}
         run: |
           test -f Dockerfile
           sh -n deploy/coolify/entrypoint.sh

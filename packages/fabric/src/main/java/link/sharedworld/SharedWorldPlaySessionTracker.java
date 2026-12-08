@@ -194,6 +194,23 @@ public final class SharedWorldPlaySessionTracker {
                 && address.equals(link.sharedworld.integration.SharedWorldJoinIdentity.serverAddress(this.pendingGuestSession.worldId()));
     }
 
+    /**
+     * 1.20.1 retains a routable ServerData.ip for reconnecting. Accept the
+     * synthetic ServerData.name only when it belongs to the tracked guest and
+     * its real endpoint matches the selected session.
+     */
+    public synchronized String mappingAddressFor(String name, String endpoint, Object connectionKey) {
+        if (ownsMappingAddress(endpoint, connectionKey)) return endpoint;
+        if (!ownsMappingAddress(name, connectionKey)) return null;
+        if (this.activeSession != null && this.activeSession.role() == SessionRole.GUEST
+                && this.activeSession.matchesConnectionKey(connectionKey)
+                && java.util.Objects.equals(endpoint, this.activeSession.joinTarget())) return name;
+        if (this.pendingGuestSession != null
+                && this.clock.getAsLong() - this.pendingGuestSession.armedAtMillis() <= PENDING_GUEST_SESSION_TTL_MS
+                && java.util.Objects.equals(endpoint, this.pendingGuestSession.joinTarget())) return name;
+        return null;
+    }
+
     public synchronized ActiveWorldSession currentSession() {
         return currentSessionInternal(null, false);
     }

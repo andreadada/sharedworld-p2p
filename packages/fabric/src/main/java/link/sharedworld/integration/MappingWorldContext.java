@@ -36,8 +36,8 @@ public final class MappingWorldContext {
         String host = hostAddress();
         if (host != null) return host;
         if (connection == null || connection.getServerData() == null) return null;
-        String address = connection.getServerData().ip;
-        return SharedWorldClient.playSessionTracker().ownsMappingAddress(address, connection) ? address : null;
+        var data = connection.getServerData();
+        return SharedWorldClient.playSessionTracker().mappingAddressFor(data.name, data.ip, connection);
     }
 
     /** Current Voxy uses .voxy/saves/<server metadata> for guests. */

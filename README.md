@@ -1,10 +1,36 @@
-# SharedWorld
+# SharedWorld P2P (fork)
 
-A Minecraft mod for playing with your friends without a dedicated server.
-The worlds are saved on Google Drive or an S3 bucket, so anyone in the group
-can join at any time without relying on the server owner.
+Experimental fork of SharedWorld with incremental synchronization, self-hosted
+storage, and Forge 1.20.1 peer-assisted world sharing.
 
-[Modrinth](https://modrinth.com/mod/sharedworld) · [CurseForge](https://www.curseforge.com/projects/1504501) · [sharedworld.net](https://sharedworld.net)
+**Status:** 0.5.6 development build. Automated checks and in-game validation are separate; use a disposable world until the combined fork passes a real two-client handoff test.
+
+- [Coolify deployment](deploy/coolify/README.md)
+- [Technical roadmap and current limitations](docs/P2P-ROADMAP.md)
+- [Builds and test reports](https://github.com/andreadada/sharedworld-p2p/actions)
+
+## In-game synchronization (Forge 1.20.1)
+
+Install the fork on both clients instead of the original SharedWorld jar (same
+mod ID). Configure the same backend URL on both clients. e4mc or a configured
+direct/LAN/VPN game address remains responsible for the gameplay connection.
+
+- Green **SYNC**: the latest known snapshot has been published by the host or
+  verified locally by the guest. It is not a continuous save of every game tick.
+- Yellow **SYNC**: a transfer or the initial check is in progress.
+- Red **SYNC**: a save or local refresh needs attention.
+- Host: pause menu **Send world**, or `/sharedworld sync`, publishes the
+  current snapshot. Connected guests obtain a complete local working copy
+  through verified pack reuse, the existing game connection, and cloud deltas.
+- Guest: pause menu **Sync world** checks for the latest snapshot. Joining and
+  snapshot-change events trigger the same flow automatically.
+
+Peer packs use the authenticated Minecraft play connection, not a new internet
+socket or cloud credentials. A direct LAN/VPN session is direct; e4mc can relay
+the game connection. The durable provider remains mandatory, and a smaller
+cloud delta is preferred over an unnecessarily large full pack. Pure P2P-only
+operation and independent ICE/STUN/TURN networking are not implemented.
+
 
 ## How it works
 
@@ -27,7 +53,7 @@ Keep Minecraft, loader and gameplay mods compatible across hosts. A world is not
 
 ## Install
 
-Get it from Modrinth or CurseForge, which install the dependencies for you.
+Download the fork's loader-specific JAR from [GitHub Actions](https://github.com/andreadada/sharedworld-p2p/actions) after a successful validation run. Replace the previous SharedWorld JAR, do not install both. The upstream mod listings ([Modrinth](https://modrinth.com/mod/sharedworld), [CurseForge](https://www.curseforge.com/projects/1504501)) are not builds of this fork.
 
 | Loader | Minecraft |
 | --- | --- |
@@ -41,7 +67,7 @@ SharedWorld and e4mc isn't needed.
 
 ## Storage
 
-Each world lives in its owner's storage:
+Each world lives in durable storage. The self-hosted deployment supports server filesystem storage, Google Drive, or linked S3; consult the [Coolify deployment guide](deploy/coolify/README.md).
 
 - **Google Drive**: SharedWorld only sees its own app folder, not the rest
   of your Drive.
@@ -61,7 +87,7 @@ The Client tab also allows you to disable restoring the last multiplayer screen 
 
 e4mc addresses are temporary and can change between sessions. SharedWorld separates the actual connection target from a stable, world-specific client identity, so mods that use Minecraft's server metadata can recognize the same shared world after reconnecting.
 
-- For guests joining through Shared Worlds, the connection uses the actual e4mc/custom target, while the Minecraft server name and address metadata use a synthetic identity derived from the SharedWorld world ID.
+- For guests joining through Shared Worlds, the connection uses the real e4mc/custom target. The server name uses a stable synthetic world identity. On 1.20.1 the address metadata retains the real endpoint for reconnect compatibility; map mods using the IP directly need an explicit adapter or a version-specific mapping check. On newer loaders the existing synthetic address metadata is retained.
 - Xaero's Minimap and Xaero's World Map have optional host-side compatibility hooks to reuse the guest-style map root and waypoint world node. The world-level `xaeromap.txt` identifier is preserved in the shared save.
 - These hooks depend on the installed Xaero version. Their presence in source does not establish compatibility with every loader and release. In particular, older Forge 1.20.1 modpacks need version-specific verification.
 - Client maps and personal waypoints are local to each player; this feature is about continuity when changing roles or addresses, not sharing everyone's map discoveries or waypoint lists.
@@ -91,7 +117,7 @@ See [mapping compatibility notes](#mapping-compatibility-status) below.
 
 ## Mapping compatibility validation
 
-The stable guest address is shared by all clients; it is not a DNS endpoint and should not be entered into the vanilla server list. It deliberately does not follow the world's display name or e4mc tunnel.
+The stable guest identity is shared by all clients; it is not a DNS endpoint and should not be entered into the vanilla server list. On 1.20.1 the actual endpoint remains in ServerData.ip so reconnecting does not use a non-routable synthetic address. It deliberately does not follow the world's display name or e4mc tunnel.
 
 - **Xaero:** the optional mixin gates log their actual class/method availability in `latest.log`. Compare the installed Minimap and World Map versions, and the map/sub-world chosen in the UI. The source supports the detected hooks, not arbitrary future or old releases. Newly missing Xaero IDs are deterministic across peers; existing IDs are never replaced.
 - **JourneyMap:** [the mod author documents](https://github.com/TeamJM/journeymap/issues/773) the native `data/WorldUUID.dat` file. It travels in snapshots; if a legacy snapshot omits it, the local working copy's ID is kept. The mod creates its own binary format. Its singleplayer/multiplayer map directories still require runtime validation.
@@ -109,6 +135,10 @@ The Minecraft client code is in `packages/fabric` (shared code plus loader-speci
 For mapping regressions, test with two distinct shared worlds and two clients: reconnect through a new e4mc address, swap hosts, restart both clients, visit multiple dimensions, and verify that each player's map and waypoint data remain attached to the correct world. Test ordinary singleplayer and unrelated multiplayer servers too. Do not silently overwrite legacy mapping data.
 
 Contributions are welcome.
+
+## Compatibility with older builds
+
+Use the same fork build on all players whenever possible. The Forge peer-pack channel tolerates absent support and falls back to durable storage; mixed-version gameplay and mapping behavior still need testing. Back up the shared world and local maps before upgrading. Keep the existing backend URL and persistent `/data` volume; do not redeploy an empty backend or change the encryption keys.
 
 ## GitHub issues
 

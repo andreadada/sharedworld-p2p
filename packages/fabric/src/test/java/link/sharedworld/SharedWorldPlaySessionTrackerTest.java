@@ -256,4 +256,21 @@ final class SharedWorldPlaySessionTrackerTest {
         assertNull(tracker.onDisconnect(handler));
         assertNull(tracker.currentSession(handler));
     }
+
+    @org.junit.jupiter.api.Test
+    void mappingIdentityAcceptsRoutableEndpointAndStableNameOnlyForTrackedGuest() {
+        var tracker = new SharedWorldPlaySessionTracker(() -> 1000L);
+        String world = "world_0123456789abcdef0123456789abcdef";
+        String identity = link.sharedworld.integration.SharedWorldJoinIdentity.serverAddress(world);
+        String endpoint = "relay.eu.e4mc.link";
+        Object connection = new Object();
+        tracker.beginGuestConnect(world, "World", endpoint, 1L);
+        org.junit.jupiter.api.Assertions.assertEquals(identity, tracker.mappingAddressFor(identity, endpoint, connection));
+        org.junit.jupiter.api.Assertions.assertNull(tracker.mappingAddressFor(identity, "other.eu.e4mc.link", connection));
+        tracker.onPlayJoin(connection);
+        org.junit.jupiter.api.Assertions.assertEquals(identity, tracker.mappingAddressFor(identity, endpoint, connection));
+        org.junit.jupiter.api.Assertions.assertNull(tracker.mappingAddressFor(identity, endpoint, new Object()));
+        tracker.clear();
+        org.junit.jupiter.api.Assertions.assertNull(tracker.mappingAddressFor(identity, endpoint, connection));
+    }
 }

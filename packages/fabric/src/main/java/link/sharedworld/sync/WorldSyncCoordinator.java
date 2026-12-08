@@ -293,7 +293,47 @@ public final class WorldSyncCoordinator {
         return localPackIds.equals(new java.util.HashSet<>(java.util.Arrays.asList(plan.latestPackIds())));
     }
 
+    // All coordinators share these stripes. A guest warmup cannot race the
+    // next host's materialization of the same working directory.
+    private static final java.util.concurrent.locks.ReentrantLock[] WORKING_COPY_LOCKS =
+            java.util.stream.IntStream.range(0, 64)
+                    .mapToObj(i -> new java.util.concurrent.locks.ReentrantLock())
+                    .toArray(java.util.concurrent.locks.ReentrantLock[]::new);
+
+    public boolean warmGuestCopy(String worldId, String hostPlayerUuid,
+                                 java.util.function.BooleanSupplier stillGuest,
+                                 WorldSyncProgressListener progressListener) throws IOException, InterruptedException {
+        var lock = workingCopyLock(worldId);
+        lock.lockInterruptibly();
+        try {
+            if (!stillGuest.getAsBoolean() || Files.exists(this.worldStore.localChangesFile(worldId))) {
+                return false;
+            }
+            ensureWorkingCopyLocked(worldId, hostPlayerUuid, false, progressListener,
+                    () -> stillGuest.getAsBoolean() && !Files.exists(this.worldStore.localChangesFile(worldId)));
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Shared with host startup, including the crash-recovery lane. */
+    public static java.util.concurrent.locks.ReentrantLock workingCopyLock(String worldId) {
+        return WORKING_COPY_LOCKS[Math.floorMod(worldId.hashCode(), WORKING_COPY_LOCKS.length)];
+    }
+
     private Path ensureWorkingCopy(String worldId, String hostPlayerUuid, boolean materializeHostPlayer, WorldSyncProgressListener progressListener) throws IOException, InterruptedException {
+        var lock = workingCopyLock(worldId);
+        lock.lockInterruptibly();
+        try {
+            return ensureWorkingCopyLocked(worldId, hostPlayerUuid, materializeHostPlayer, progressListener, () -> true);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Path ensureWorkingCopyLocked(String worldId, String hostPlayerUuid, boolean materializeHostPlayer, WorldSyncProgressListener progressListener,
+                                         java.util.function.BooleanSupplier mayApply) throws IOException, InterruptedException {
         this.worldStore.ensureWorldContainer(worldId);
         Path worldDirectory = this.worldStore.workingCopy(worldId);
         Files.createDirectories(worldDirectory);
@@ -339,7 +379,7 @@ public final class WorldSyncCoordinator {
             for (WorldSyncSupport.LazyArtifact bundle : localRegionBundles) {
                 reportedLocalBundles.put(bundle.packId(), bundle);
             }
-            new DownloadPlanApplier(this.apiClient, this.worldStore, worldId, worldDirectory, plan, localPackArtifact, reportedLocalBundles, scanCache, progressListener).apply();
+            new DownloadPlanApplier(this.apiClient, this.worldStore, worldId, worldDirectory, plan, localPackArtifact, reportedLocalBundles, scanCache, progressListener).apply(mayApply);
         } finally {
             scanCache.save();
             scanned.deleteBodiesIfBuilt();

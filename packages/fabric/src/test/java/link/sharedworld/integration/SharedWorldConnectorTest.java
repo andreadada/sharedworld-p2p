@@ -69,4 +69,17 @@ final class SharedWorldConnectorTest {
 
         assertTrue(failureHandlerInvoked.get());
     }
+
+    @Test
+    void refusesInvalidTargetBeforeStartingMinecraftConnection() {
+        for (String invalid : new String[]{null, "", " ", ":25565", "https://example.org", "host:99999"}) {
+            AtomicBoolean started = new AtomicBoolean();
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            SharedWorldConnector.connect(null, invalid, null, "World", 5L, null,
+                    (parent, minecraft, target, worldId, worldName) -> started.set(true),
+                    (parent, error) -> failure.set(error));
+            assertFalse(started.get());
+            assertTrue(failure.get() instanceof IllegalArgumentException);
+        }
+    }
 }

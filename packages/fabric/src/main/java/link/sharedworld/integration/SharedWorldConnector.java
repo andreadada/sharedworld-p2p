@@ -32,15 +32,18 @@ public final class SharedWorldConnector {
             ConnectStarter connectStarter,
             ConnectFailureHandler connectFailureHandler
     ) {
-        if (worldId != null) {
-            SharedWorldClient.playSessionTracker().beginGuestConnect(worldId, worldName, target, runtimeEpoch);
-        }
-
+        boolean tracked = false;
         try {
-            connectStarter.start(parent, minecraft, target, worldId, worldName);
+            String address = JoinTargetValidation.requireValid(target);
+            if (worldId != null) {
+                SharedWorldClient.playSessionTracker().beginGuestConnect(worldId, worldName, address, runtimeEpoch);
+                tracked = true;
+            }
+            LOGGER.info("SharedWorld connecting to published target {} (epoch={})", address, runtimeEpoch);
+            connectStarter.start(parent, minecraft, address, worldId, worldName);
         } catch (RuntimeException exception) {
             LOGGER.error("Failed to open the Minecraft connect screen for SharedWorld target {}", target, exception);
-            if (worldId != null) {
+            if (tracked) {
                 SharedWorldClient.playSessionTracker().clear();
             }
             connectFailureHandler.onFailure(parent, exception);

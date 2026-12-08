@@ -83,6 +83,40 @@ public final class SharedWorldCommands {
             }
             return builder.buildFuture();
         };
+        dispatcher.register(Commands.literal("sharedworld")
+                .requires(source -> {
+                    ServerPlayer player = source.getPlayer();
+                    SharedWorldHostingManager manager = hostingManager.get();
+                    return player != null && manager != null
+                            && SharedWorldDevSessionBridge.isHostingSharedWorld()
+                            && manager.activeHostPlayerUuid() != null
+                            && CanonicalPlayerIdentity.sameUuid(player.getUUID().toString(), manager.activeHostPlayerUuid());
+                })
+                .then(Commands.literal("sync").executes(context -> {
+                    CommandSourceStack source = context.getSource();
+                    ServerPlayer player = source.getPlayer();
+                    String uuid = player == null ? "" : player.getUUID().toString();
+                    var server = source.getServer();
+                    var requested = hostingManager.get().activeHostSession();
+                    clientMainThreadExecutor.execute(() -> {
+                        SharedWorldHostingManager manager = hostingManager.get();
+                        var active = manager.activeHostSession();
+                        boolean started = active != null && requested != null
+                                && active.worldId().equals(requested.worldId())
+                                && active.runtimeEpoch() == requested.runtimeEpoch()
+                                && manager.activeHostPlayerUuid() != null
+                                && CanonicalPlayerIdentity.sameUuid(uuid, manager.activeHostPlayerUuid())
+                                && manager.requestImmediateSnapshot();
+                        server.execute(() -> {
+                            if (started) {
+                                source.sendSuccess(() -> Component.literal("SharedWorld: publishing snapshot for connected players."), false);
+                            } else {
+                                source.sendFailure(Component.literal("SharedWorld: sync unavailable or already running."));
+                            }
+                        });
+                    });
+                    return 1;
+                })));
         dispatcher.register(Commands.literal("op")
                 .requires(SharedWorldCommands::sourceIsHostingOwner)
                 .then(Commands.argument("player", StringArgumentType.word())
