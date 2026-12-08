@@ -25,6 +25,14 @@ final class SharedWorldJoinIdentityTest {
     }
 
     @Test
+    void recognizesOnlyRealCanonicalSharedWorldAddresses() {
+        assertEquals(true, SharedWorldJoinIdentity.isCanonicalAddress("de822dd1dbf74fb091e4776329f94957.sharedworld.link"));
+        assertEquals(false, SharedWorldJoinIdentity.isCanonicalAddress("unknown.sharedworld.link"));
+        assertEquals(false, SharedWorldJoinIdentity.isCanonicalAddress("sharedworld.link"));
+        assertEquals(false, SharedWorldJoinIdentity.isCanonicalAddress("de822dd1dbf74fb091e4776329f94957.sharedworld.link.example.org"));
+    }
+
+    @Test
     void punctuationNeverReachesTheFolderName() {
         // Xaero's Minimap escapes "_" and "/" in folder names and the World Map
         // does not; an address without them keeps both roots identical.

@@ -239,6 +239,13 @@ final class DownloadPlanApplier {
                 for (Path path : stream.filter(Files::isRegularFile).sorted(Comparator.reverseOrder()).toList()) {
                     String relativePath = this.worldDirectory.relativize(path).toString().replace('\\', '/');
                     if (!desiredPaths.contains(relativePath) && !LocalOnlyPaths.isLocalOnly(relativePath)) {
+                        // A legacy snapshot may predate the mapping mod's identity.
+                        // Preserve the ID of this same local working copy when absent,
+                        // but always accept a newer snapshot's explicit identity above.
+                        if (link.sharedworld.integration.NativeMappingIds.isStandaloneMapId(relativePath)) {
+                            LOGGER.info("Preserving existing mapping identity absent from snapshot: {}", relativePath);
+                            continue;
+                        }
                         Files.deleteIfExists(path);
                     }
                 }

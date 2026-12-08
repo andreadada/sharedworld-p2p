@@ -14,7 +14,12 @@
     "VanillaWhitelistCommandInterceptMixin",
     "XaeroMinimapContainerMixin",
     "XaeroMinimapWorldNodeMixin",
-    "XaeroWorldMapRootIdMixin"
+    "XaeroWorldMapRootIdMixin",
+    "XaeroPlusDataFolderMixin",
+    "VoxelMapHostNameMixin",
+    "VoxelMapServerIdentityMixin",
+    "BobbyWorldNameMixin",
+    "VoxyStoragePathMixin"
   ],
   "injectors": {
     "defaultRequire": 1

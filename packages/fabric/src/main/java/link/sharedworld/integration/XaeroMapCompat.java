@@ -1,9 +1,6 @@
 package link.sharedworld.integration;
 
-import link.sharedworld.host.SharedWorldServerIdentity;
 import link.sharedworld.platform.SharedWorldPlatform;
-import net.minecraft.client.Minecraft;
-import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -144,14 +141,6 @@ public final class XaeroMapCompat {
     }
 
     private static Path managedServerRoot() {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft == null) {
-            return null;
-        }
-        MinecraftServer server = minecraft.getSingleplayerServer();
-        if (server == null || !SharedWorldServerIdentity.isManagedWorldServer(server)) {
-            return null;
-        }
-        return SharedWorldServerIdentity.serverRoot(server);
+        return MappingWorldContext.managedHostRoot();
     }
 }

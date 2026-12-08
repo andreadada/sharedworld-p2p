@@ -81,20 +81,24 @@ See [mapping compatibility notes](#mapping-compatibility-status) below.
 | --- | --- | --- |
 | [Xaero's Minimap](https://modrinth.com/mod/xaeros-minimap) | Stable guest identity + optional host container/world-node hooks | Implemented; verify per mod version |
 | [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) | Stable guest identity + optional host root hook | Implemented; verify per mod version |
-| [JourneyMap](https://teamjm.github.io/journeymap-docs/5.9.x/server/installing/) | Stable guest identity; investigate persistent server world ID and host/guest storage | Needs end-to-end validation |
-| [FTB Chunks](https://github.com/FTBTeam/FTB-Chunks) | Investigate preservation of FTB Teams world identity and saved data | Needs end-to-end validation |
-| VoxelMap | Investigate server/sub-world and waypoint storage on supported builds | Not verified |
-| [Bobby](https://github.com/Johni0702/bobby) / Distant Horizons | Stable guest metadata may help local caches; host/guest behavior is version-specific | Not verified across role changes |
+| [JourneyMap](https://teamjm.github.io/journeymap-docs/5.9.x/server/installing/) | Native WorldUUID.dat synced and retained on legacy snapshots; stable guest metadata fallback | Native ID handling; SP/MP mapping needs runtime validation |
+| [FTB Chunks](https://github.com/FTBTeam/FTB-Chunks) | Preserve native team data; stable first manager ID on FTB Teams 2001.x | Implemented for native ID; validate claims and map |
+| VoxelMap | Optional host and server name hooks | Implemented where methods match; not runtime verified |
+| [Bobby](https://github.com/Johni0702/bobby) | Optional host cache name hook | Implemented where method matches; not runtime verified |
+| XaeroPlus | Override base-domain grouping only for tracked shared worlds | Implemented where hook matches; not runtime verified |
+| Voxy | Optional host cache root aligned with guest; original caches untouched | Implemented for matching layout; not runtime verified |
+| Distant Horizons | Stable guest metadata; local-only SQLite cache policy | Guest continuity; host/guest DBs intentionally separate |
 
 ## Mapping compatibility validation
 
 The stable guest address is shared by all clients; it is not a DNS endpoint and should not be entered into the vanilla server list. It deliberately does not follow the world's display name or e4mc tunnel.
 
 - **Xaero:** the optional mixin gates log their actual class/method availability in `latest.log`. Compare the installed Minimap and World Map versions, and the map/sub-world chosen in the UI. The source supports the detected hooks, not arbitrary future or old releases. Newly missing Xaero IDs are deterministic across peers; existing IDs are never replaced.
-- **JourneyMap:** [5.9 server documentation](https://teamjm.github.io/journeymap-docs/5.9.x/server/installing/) specifies its own server World ID. Do not silently overwrite it; host and guest paths must be tested separately.
-- **FTB Chunks:** its [client storage identity is the FTB Teams manager UUID](https://github.com/FTBTeam/FTB-Mods-Issues/issues/2117). Keep native world data in snapshots rather than rewriting team UUIDs or claims.
-- **Bobby, VoxelMap, Distant Horizons and Voxy:** preserve the stable guest identity where the mod uses Minecraft server metadata. The existing snapshot exclusion for local DH/Voxy caches remains intact. No database or map-file format conversion is attempted.
-- **XaeroPlus:** validate its installed version together with both base Xaero mods. It is not a substitute for the base map's world ID.
+- **JourneyMap:** [the mod author documents](https://github.com/TeamJM/journeymap/issues/773) the native `data/WorldUUID.dat` file. It travels in snapshots; if a legacy snapshot omits it, the local working copy's ID is kept. The mod creates its own binary format. Its singleplayer/multiplayer map directories still require runtime validation.
+- **FTB Chunks:** its [client storage identity is the FTB Teams manager UUID](https://github.com/FTBTeam/FTB-Mods-Issues/issues/2117). FTB Teams 2001.x gets a deterministic manager UUID only on an empty manager directory; existing native team data and newer formats are untouched and synced normally.
+- **Bobby, VoxelMap and Voxy:** optional, bytecode-gated hooks align the host cache/name with the stable guest identity. VoxelMap additionally uses it for the newer server identity resolver. Older caches remain on disk; there is no automatic conversion or merging.
+- **Distant Horizons:** the stable guest metadata works with name/IP cache modes; its singleplayer and multiplayer SQLite stores have different lifecycles, so do not redirect live databases or copy them during handoff. Its local-only snapshot exclusion remains intact.
+- **XaeroPlus:** the optional `DataFolderResolveUtil.resolveDataFolder` hook bypasses BASE_DOMAIN grouping only for a managed host or tracked guest, preventing different shared worlds from collapsing into the same folder. Validate its installed version together with both base Xaero mods.
 
 These integrations are not all certified; the optional mods need loader/version-specific runtime validation. SharedWorld logs detected mapping mod IDs and versions at startup for reports.
 

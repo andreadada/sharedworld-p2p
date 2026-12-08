@@ -37,6 +37,15 @@ final class LocalOnlyPathsTest {
     }
 
     @Test
+    void nativeMappingIdentityAndClaimsMustTravelWithSnapshots() {
+        assertFalse(LocalOnlyPaths.isLocalOnly("data/WorldUUID.dat"), "JourneyMap native ID");
+        assertFalse(LocalOnlyPaths.isLocalOnly("ftbteams/ftbteams.snbt"), "FTB Teams 1.20.1 manager UUID");
+        assertFalse(LocalOnlyPaths.isLocalOnly("ftbteams/ftbteams.json5"), "newer FTB Teams manager data");
+        assertFalse(LocalOnlyPaths.isLocalOnly("ftbteams/party/0123.snbt"));
+        assertFalse(LocalOnlyPaths.isLocalOnly("ftbchunks/0123.snbt"));
+    }
+
+    @Test
     void theOldFilenameRulesStillApply() {
         assertTrue(LocalOnlyPaths.isLocalOnly("session.lock"));
         assertTrue(LocalOnlyPaths.isLocalOnly("level.dat_old"));

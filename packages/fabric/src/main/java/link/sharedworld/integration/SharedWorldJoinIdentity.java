@@ -45,6 +45,11 @@ public final class SharedWorldJoinIdentity {
         return worldId == null || worldId.isBlank() ? actualTarget : serverAddress(worldId);
     }
 
+    /** Recognize only the canonical synthetic metadata emitted by SharedWorld. */
+    public static boolean isCanonicalAddress(String address) {
+        return address != null && address.matches("[a-f0-9]{32}\\.sharedworld\\.link");
+    }
+
     /** The folder both Xaero's mods derive from that address for a multiplayer session. */
     public static String xaeroMultiplayerRoot(String worldId) {
         return "Multiplayer_" + serverAddress(worldId);
