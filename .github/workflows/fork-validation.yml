@@ -104,17 +104,19 @@ jobs:
           MC_BUCKET: ${{ matrix.bucket }}
         run: |
           if [ -f ./gradlew ]; then wrapper=./gradlew; else wrapper=../../gradlew; fi
+          # CI tests production code: skip the optional login-bypass/dev-e2e runtime
+          # jars, which Loom otherwise checksums before their tasks can create them.
           # Separate setup from compilation. A failed setup may leave incomplete
           # Loom downloads; refresh only on retry, never disable verification.
           for attempt in 1 2 3; do
             if [ "$attempt" = 1 ]; then refresh=(); else refresh=(--refresh-dependencies); fi
-            if bash "$wrapper" --no-daemon --stacktrace "${refresh[@]}" "-PsharedworldMcBucket=$MC_BUCKET" help; then
+            if bash "$wrapper" --no-daemon --stacktrace "${refresh[@]}" "-PsharedworldMcBucket=$MC_BUCKET" -PsharedworldSkipDevHelperRuntime=true help; then
               break
             fi
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep $((attempt * 10))
           done
-          bash "$wrapper" --no-daemon --stacktrace "-PsharedworldMcBucket=$MC_BUCKET" test build
+          bash "$wrapper" --no-daemon --stacktrace "-PsharedworldMcBucket=$MC_BUCKET" -PsharedworldSkipDevHelperRuntime=true test build
       - uses: actions/upload-artifact@v4
         if: always()
         with:
