@@ -16,6 +16,15 @@ can join at any time without relying on the server owner.
 - The world is saved to the owner's Google Drive or S3 bucket while you play
   and when the host leaves, so anyone in the group can host it next.
 
+## Playing with friends
+
+1. Install SharedWorld on each player's compatible Minecraft instance. Install e4mc if you want automatic LAN tunnelling.
+2. Create or import a world in SharedWorld and share its invite code with friends.
+3. Open or join the world from the Shared Worlds menu. If nobody is hosting, an eligible member can host the latest available saved world.
+4. When the host finishes, close the world normally and allow the final sync to complete before another player takes over.
+
+Keep Minecraft, loader and gameplay mods compatible across hosts. A world is not an always-running dedicated server: someone must be online to host gameplay, and the next host needs the latest successfully synced snapshot.
+
 ## Install
 
 Get it from Modrinth or CurseForge, which install the dependencies for you.
@@ -42,7 +51,40 @@ Each world lives in its owner's storage:
 How data is handled: [privacy policy](https://sharedworld.net/privacy) ·
 [terms of service](https://sharedworld.net/terms)
 
+## Maps, waypoints and changing hosts
+
+e4mc addresses are temporary and can change between sessions. SharedWorld separates the actual connection target from a stable, world-specific client identity, so mods that use Minecraft's server metadata can recognize the same shared world after reconnecting.
+
+- For guests joining through Shared Worlds, the connection uses the actual e4mc/custom target, while the Minecraft server name and address metadata use a synthetic identity derived from the SharedWorld world ID.
+- Xaero's Minimap and Xaero's World Map have optional host-side compatibility hooks to reuse the guest-style map root and waypoint world node. The world-level `xaeromap.txt` identifier is preserved in the shared save.
+- These hooks depend on the installed Xaero version. Their presence in source does not establish compatibility with every loader and release. In particular, older Forge 1.20.1 modpacks need version-specific verification.
+- Client maps and personal waypoints are local to each player; this feature is about continuity when changing roles or addresses, not sharing everyone's map discoveries or waypoint lists.
+
+If your map looks empty after reconnecting:
+
+1. Join through the Shared Worlds menu rather than entering the temporary e4mc domain directly in Multiplayer.
+2. Verify that every player uses the current compatible SharedWorld build and check the exact mapping-mod versions.
+3. Back up your local map and waypoint folders before moving or importing anything. Old address-based folders may still contain your data; a blank map does not necessarily mean it was deleted.
+4. Report whether the problem occurs on guest reconnect, host-to-guest transition, or both. Include the Minecraft/loader versions, SharedWorld, e4mc, minimap and world-map versions, and relevant `latest.log` excerpts (redact tokens and private connection details).
+
+See [mapping compatibility notes](#mapping-compatibility-status) below.
+
+### Mapping compatibility status
+
+| Mod | Current approach | Status |
+| --- | --- | --- |
+| [Xaero's Minimap](https://modrinth.com/mod/xaeros-minimap) | Stable guest identity + optional host container/world-node hooks | Implemented; verify per mod version |
+| [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) | Stable guest identity + optional host root hook | Implemented; verify per mod version |
+| [JourneyMap](https://teamjm.github.io/journeymap-docs/5.9.x/server/installing/) | Stable guest identity; investigate persistent server world ID and host/guest storage | Needs end-to-end validation |
+| [FTB Chunks](https://github.com/FTBTeam/FTB-Chunks) | Investigate preservation of FTB Teams world identity and saved data | Needs end-to-end validation |
+| VoxelMap | Investigate server/sub-world and waypoint storage on supported builds | Not verified |
+| [Bobby](https://github.com/Johni0702/bobby) / Distant Horizons | Stable guest metadata may help local caches; host/guest behavior is version-specific | Not verified across role changes |
+
 ## Contributing
+
+The Minecraft client code is in `packages/fabric` (shared code plus loader-specific projects); the Rust server is in `packages/server`. See the [client development notes](packages/fabric/README.md) and [legacy worker notes](packages/backend/README.md) for details.
+
+For mapping regressions, test with two distinct shared worlds and two clients: reconnect through a new e4mc address, swap hosts, restart both clients, visit multiple dimensions, and verify that each player's map and waypoint data remain attached to the correct world. Test ordinary singleplayer and unrelated multiplayer servers too. Do not silently overwrite legacy mapping data.
 
 Contributions are welcome.
 
