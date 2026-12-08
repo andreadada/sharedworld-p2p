@@ -382,5 +382,13 @@
   "screen.sharedworld.env_backup_note": "If something goes wrong, you can restore an older backup from the world's settings.",
   "screen.sharedworld.env_host": "Host anyway",
   "screen.sharedworld.env_cancel": "Cancel",
-  "screen.sharedworld.env_countdown": "Cancelling in %ss..."
+  "screen.sharedworld.env_countdown": "Cancelling in %ss...",
+  "screen.sharedworld.tab_client": "Client",
+  "screen.sharedworld.api_endpoint": "API base URL",
+  "screen.sharedworld.api_hint": "HTTPS or local HTTP. Empty = default. Restart to apply.",
+  "screen.sharedworld.api_restart": "API address saved. Restart Minecraft to apply.",
+  "screen.sharedworld.api_override": "API URL is locked by the launcher's system property.",
+  "screen.sharedworld.api_invalid": "Invalid API URL. Use HTTPS or loopback HTTP.",
+  "screen.sharedworld.restore_view": "Restore last multiplayer screen: %s",
+  "screen.sharedworld.chat_address": "Show e4mc address in chat: %s"
 }

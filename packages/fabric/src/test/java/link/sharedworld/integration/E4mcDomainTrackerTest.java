@@ -33,6 +33,14 @@ final class E4mcDomainTrackerTest {
     }
 
     @Test
+    void showingAddressDoesNotDisableTrackingOrConsumeFutureMessages() {
+        E4mcDomainTracker.captureAssignedDomain("play.example.net");
+        assertFalse(E4mcDomainTracker.interceptMessage(clipboardMessage("play.example.net"), true));
+        assertEquals("play.example.net", E4mcDomainTracker.currentJoinTarget());
+        assertFalse(E4mcDomainTracker.interceptMessage(clipboardMessage("play.example.net"), false));
+    }
+
+    @Test
     void interceptObservesClipboardTargetsFromOrdinaryMessages() {
         assertFalse(E4mcDomainTracker.interceptMessage(clipboardMessage("relay.example.org")),
                 "nothing pending, so the message must pass through");

@@ -60,8 +60,12 @@ public final class E4mcDomainTracker {
      * Returns true when the message must be cancelled.
      */
     public static boolean interceptMessage(Component message) {
+        return interceptMessage(message, false);
+    }
+
+    public static boolean interceptMessage(Component message, boolean showAddress) {
         if (shouldSuppressMessage(message)) {
-            return true;
+            return !showAddress;
         }
         observeMessage(message);
         return false;

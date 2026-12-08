@@ -77,6 +77,38 @@ final class SharedWorldClientConfigStoreTest {
     }
 
     @Test
+    void clientPreferencesRoundTripAndDefaultToLegacyBehavior() {
+        Path config = this.tempDir.resolve("preferences.json");
+        SharedWorldClientConfigStore store = new SharedWorldClientConfigStore(config);
+        assertTrue(store.restoreLastMultiplayerView());
+        assertFalse(store.showE4mcAddressInChat());
+        store.rememberSharedWorld();
+        assertTrue(store.shouldOpenSharedWorldByDefault());
+        store.setRestoreLastMultiplayerView(false);
+        store.setShowE4mcAddressInChat(true);
+        SharedWorldClientConfigStore reloaded = new SharedWorldClientConfigStore(config);
+        assertFalse(reloaded.shouldOpenSharedWorldByDefault());
+        assertTrue(reloaded.showE4mcAddressInChat());
+    }
+
+    @Test
+    void validatesApiEndpointBeforePersisting() {
+        assertTrue(SharedWorldClientConfigStore.isValidBackendBaseUrl(""));
+        assertTrue(SharedWorldClientConfigStore.isValidBackendBaseUrl("https://sharedworld.example/api/"));
+        assertTrue(SharedWorldClientConfigStore.isValidBackendBaseUrl("http://127.0.0.1:8787"));
+        assertFalse(SharedWorldClientConfigStore.isValidBackendBaseUrl("ftp://example.com"));
+        assertFalse(SharedWorldClientConfigStore.isValidBackendBaseUrl("http://example.com"));
+        assertFalse(SharedWorldClientConfigStore.isValidBackendBaseUrl("https://user:pass@example.com"));
+        assertFalse(SharedWorldClientConfigStore.isValidBackendBaseUrl("https://example.com?token=secret"));
+        assertFalse(SharedWorldClientConfigStore.isValidBackendBaseUrl("https://example.com/#fragment"));
+        assertFalse(SharedWorldClientConfigStore.isValidBackendBaseUrl("///"));
+        SharedWorldClientConfigStore store = new SharedWorldClientConfigStore(this.tempDir.resolve("endpoint.json"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> store.setConfiguredBackendBaseUrl("not an address"));
+        assertEquals(SharedWorldBackendConstants.DEFAULT_BASE_URL, store.configuredBackendBaseUrl());
+    }
+
+    @Test
     void resolvesBackendBaseUrlFromOverrideThenConfigThenDefault() {
         Path configFile = this.tempDir.resolve("sharedworld-client.json");
         SharedWorldClientConfigStore store = new SharedWorldClientConfigStore(configFile);

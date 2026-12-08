@@ -51,6 +51,12 @@ Each world lives in its owner's storage:
 How data is handled: [privacy policy](https://sharedworld.net/privacy) ·
 [terms of service](https://sharedworld.net/terms)
 
+## In-game client settings
+
+Open Multiplayer → Shared Worlds → Settings → Client. Set the API base URL for a trusted HTTPS backend (HTTP is accepted for loopback development only); an empty field restores the official backend. Save and restart Minecraft so the HTTP client, realtime channel and session managers all change together. A launcher JVM override (`-Dsharedworld.backendUrl=...`) takes precedence and locks this field. The current backend continues to be used until restart.
+
+The Client tab also allows you to disable restoring the last multiplayer screen and choose whether the e4mc address appears in chat. Both are local preferences and apply immediately. Settings → Advanced still configures the optional custom hosting join address.
+
 ## Maps, waypoints and changing hosts
 
 e4mc addresses are temporary and can change between sessions. SharedWorld separates the actual connection target from a stable, world-specific client identity, so mods that use Minecraft's server metadata can recognize the same shared world after reconnecting.

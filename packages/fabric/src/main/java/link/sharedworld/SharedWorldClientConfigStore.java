@@ -11,6 +11,7 @@ import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.net.URI;
 
 public final class SharedWorldClientConfigStore {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -28,7 +29,7 @@ public final class SharedWorldClientConfigStore {
     }
 
     public synchronized boolean shouldOpenSharedWorldByDefault() {
-        return this.state.ui.lastMultiplayerView == MultiplayerView.SHAREDWORLD;
+        return this.state.ui.restoreLastMultiplayerView && this.state.ui.lastMultiplayerView == MultiplayerView.SHAREDWORLD;
     }
 
     public synchronized void rememberSharedWorld() {
@@ -41,12 +42,63 @@ public final class SharedWorldClientConfigStore {
         save();
     }
 
+    public synchronized boolean restoreLastMultiplayerView() {
+        return this.state.ui.restoreLastMultiplayerView;
+    }
+
+    public synchronized void setRestoreLastMultiplayerView(boolean enabled) {
+        this.state.ui.restoreLastMultiplayerView = enabled;
+        save();
+    }
+
+    public synchronized boolean showE4mcAddressInChat() {
+        return this.state.ui.showE4mcAddressInChat;
+    }
+
+    public synchronized void setShowE4mcAddressInChat(boolean enabled) {
+        this.state.ui.showE4mcAddressInChat = enabled;
+        save();
+    }
+
+    public boolean backendOverrideActive() {
+        return normalizeBaseUrl(System.getProperty(SharedWorldBackendConstants.BACKEND_URL_SYSTEM_PROPERTY)) != null;
+    }
+
+    public static String defaultBackendBaseUrl() {
+        return SharedWorldBackendConstants.DEFAULT_BASE_URL;
+    }
+
+    /** Empty selects the default. HTTPS is required except for local development. */
+    public static boolean isValidBackendBaseUrl(String value) {
+        String normalized = normalizeBaseUrl(value);
+        if (normalized == null) {
+            return value == null || value.isBlank();
+        }
+        try {
+            URI uri = URI.create(normalized);
+            String host = uri.getHost();
+            if (host == null || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
+                    || uri.getPort() > 65535 || uri.getPort() == 0) {
+                return false;
+            }
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    || ("http".equalsIgnoreCase(uri.getScheme())
+                    && ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host)
+                    || "[::1]".equals(host) || "::1".equals(host)));
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
     public synchronized String configuredBackendBaseUrl() {
         String configured = normalizeBaseUrl(this.state.backend.baseUrl);
         return configured == null ? SharedWorldBackendConstants.DEFAULT_BASE_URL : configured;
     }
 
     public synchronized void setConfiguredBackendBaseUrl(String baseUrl) {
+        if (!isValidBackendBaseUrl(baseUrl)) {
+            throw new IllegalArgumentException("Invalid SharedWorld API base URL");
+        }
         this.state.backend.baseUrl = normalizeBaseUrl(baseUrl);
         save();
     }
@@ -200,5 +252,7 @@ public final class SharedWorldClientConfigStore {
 
     private static final class UiConfig {
         private MultiplayerView lastMultiplayerView = MultiplayerView.VANILLA;
+        private boolean restoreLastMultiplayerView = true;
+        private boolean showE4mcAddressInChat = false;
     }
 }
