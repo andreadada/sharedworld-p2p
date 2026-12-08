@@ -1,7 +1,7 @@
 name: SharedWorld fork validation
 on:
   push:
-    branches: [main, 'feat/**', 'feature/**']
+    branches: [main, 'feat/**']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -25,7 +25,7 @@ jobs:
         working-directory: packages/fabric/forge
         run: |
           for attempt in 1 2 3; do
-            if bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 help; then exit 0; fi
+            if bash gradlew --no-daemon --stacktrace -PsharedworldMcBucket=1.20.1 help; then exit 0; fi
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep 5
           done
@@ -52,7 +52,8 @@ jobs:
             --tests 'link.sharedworld.integration.XaeroMapCompatTest' \
             --tests 'link.sharedworld.integration.NativeMappingIdsTest' \
             --tests 'link.sharedworld.mixin.MappingHookTargetsTest' \
-            --tests 'link.sharedworld.sync.LocalOnlyPathsTest'
+            --tests 'link.sharedworld.sync.LocalOnlyPathsTest' \
+            --tests 'link.sharedworld.SharedWorldLocalizationParityTest'
       - name: Build Forge distribution
         working-directory: packages/fabric/forge
         run: bash gradlew --no-daemon -PsharedworldMcBucket=1.20.1 build -x test
@@ -103,7 +104,17 @@ jobs:
           MC_BUCKET: ${{ matrix.bucket }}
         run: |
           if [ -f ./gradlew ]; then wrapper=./gradlew; else wrapper=../../gradlew; fi
-          bash "$wrapper" --no-daemon "-PsharedworldMcBucket=$MC_BUCKET" test build
+          # Separate setup from compilation. A failed setup may leave incomplete
+          # Loom downloads; refresh only on retry, never disable verification.
+          for attempt in 1 2 3; do
+            if [ "$attempt" = 1 ]; then refresh=(); else refresh=(--refresh-dependencies); fi
+            if bash "$wrapper" --no-daemon --stacktrace "${refresh[@]}" "-PsharedworldMcBucket=$MC_BUCKET" help; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
+          bash "$wrapper" --no-daemon --stacktrace "-PsharedworldMcBucket=$MC_BUCKET" test build
       - uses: actions/upload-artifact@v4
         if: always()
         with:

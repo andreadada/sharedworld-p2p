@@ -398,7 +398,6 @@
   "screen.sharedworld.recovery_source": "Old multiplayer folder",
   "screen.sharedworld.recovery_copy": "Copy missing files",
   "screen.sharedworld.recovery_confirm": "Confirm same world and copy",
-  "screen.sharedworld.recovery_invalid": "Enter a valid old Multiplayer_ folder name.",
   "screen.sharedworld.recovery_busy": "Leave the current world before recovering data.",
   "screen.sharedworld.recovery_running": "Copying local files...",
   "screen.sharedworld.recovery_result": "Copied: %s, existing or skipped: %s. Original files kept.",
