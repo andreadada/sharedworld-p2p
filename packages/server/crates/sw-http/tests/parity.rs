@@ -268,6 +268,8 @@ fn timing_constants_agree_with_the_mod() {
         "host/SharedWorldHostingManager.java#AUTOSAVE_FAILURE_RETRY_MS",
         "SharedWorldPresenceManager.java#MAX_SUGGESTED_HEARTBEAT_INTERVAL_MS",
         "host/SharedWorldHostingManager.java#PUSH_CONNECTED_HEARTBEAT_INTERVAL_MS",
+        // Client-side fencing deadline, intentionally shorter than the server lease.
+        "host/SharedWorldHostingManager.java#LIVE_AUTHORITY_TIMEOUT_MS",
         "host/SharedWorldHostingManager.java#GAMERULES_LOCAL_POLL_INTERVAL_MS",
         "SharedWorldPresenceManager.java#PUSH_CONNECTED_HEARTBEAT_INTERVAL_MS",
         // Client-side debounce for detecting a world open vanilla abandoned.
@@ -292,6 +294,17 @@ fn timing_constants_agree_with_the_mod() {
         let rs_value = contracts.get(rs_name).unwrap_or_else(|| panic!("{rs_name} missing in timing.rs"));
         assert_eq!(java_value, rs_value, "{rs_name} != {java_file}#{java_const}");
     }
+    // Independent HTTP authority checks must run before the client fences itself,
+    // and fencing must occur strictly before the backend can reassign a live lease.
+    let host = extract_java_ms_constants(&read_java("host/SharedWorldHostingManager.java"));
+    let heartbeat = host["PUSH_CONNECTED_HEARTBEAT_INTERVAL_MS"];
+    let fence = host["LIVE_AUTHORITY_TIMEOUT_MS"];
+    let lease = contracts["HOST_LIVE_LEASE_TIMEOUT_MS"];
+    assert_eq!(lease, sw_contracts::HOST_LIVE_LEASE_TIMEOUT_MS);
+    assert!(heartbeat >= contracts["HOST_HEARTBEAT_INTERVAL_MS"]);
+    assert!(heartbeat < fence, "HTTP safety heartbeat must precede client fencing");
+    assert!(host["MAX_SUGGESTED_HEARTBEAT_INTERVAL_MS"] < fence);
+    assert!(fence < lease, "client fencing must precede server lease expiry");
     let mut unmapped = Vec::new();
     for java_file in ["host/SharedWorldHostingManager.java", "SharedWorldPresenceManager.java"] {
         for name in extract_java_ms_constants(&read_java(java_file)).keys() {
