@@ -17,7 +17,13 @@ final class HostLifecyclePolicy {
                 && phase != SharedWorldHostingManager.Phase.RUNNING
                 && phase != SharedWorldHostingManager.Phase.SAVING
                 && phase != SharedWorldHostingManager.Phase.RELEASING
-                && phase != SharedWorldHostingManager.Phase.CANCELLING;
+                && phase != SharedWorldHostingManager.Phase.CANCELLING
+                && phase != SharedWorldHostingManager.Phase.CONFIRMING_HOST;
+    }
+
+    // Confirmation owns the single heartbeat slot until the backend publishes the target.
+    static boolean shouldAttemptConfirmation(long now, long lastAttemptAt, long retryIntervalMs) {
+        return now - lastAttemptAt >= retryIntervalMs;
     }
 
     static boolean shouldMaintainLiveLease(SharedWorldHostingManager.Phase phase) {

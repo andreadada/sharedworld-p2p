@@ -17,10 +17,17 @@ final class HostLifecyclePolicyTest {
     @Test
     void startupHeartbeatPolicyExcludesNonStartupPhases() {
         assertTrue(HostLifecyclePolicy.shouldSendStartupHeartbeat(SharedWorldHostingManager.Phase.PREPARING));
-        assertTrue(HostLifecyclePolicy.shouldSendStartupHeartbeat(SharedWorldHostingManager.Phase.CONFIRMING_HOST));
+        assertFalse(HostLifecyclePolicy.shouldSendStartupHeartbeat(SharedWorldHostingManager.Phase.CONFIRMING_HOST));
         assertFalse(HostLifecyclePolicy.shouldSendStartupHeartbeat(SharedWorldHostingManager.Phase.RUNNING));
         assertFalse(HostLifecyclePolicy.shouldSendStartupHeartbeat(SharedWorldHostingManager.Phase.SAVING));
         assertFalse(HostLifecyclePolicy.shouldSendStartupHeartbeat(SharedWorldHostingManager.Phase.ERROR));
+    }
+
+    @Test
+    void confirmationRetryDoesNotWaitForAnOlderTargetlessHeartbeat() {
+        assertFalse(HostLifecyclePolicy.shouldAttemptConfirmation(30_500L, 30_000L, 1_000L));
+        assertTrue(HostLifecyclePolicy.shouldAttemptConfirmation(31_000L, 30_000L, 1_000L));
+        assertFalse(HostLifecyclePolicy.shouldAttemptHeartbeat(31_000L, 30_000L, 30_000L, 30_000L, 1_000L));
     }
 
     @Test

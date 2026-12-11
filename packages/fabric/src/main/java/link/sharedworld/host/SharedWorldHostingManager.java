@@ -60,15 +60,12 @@ public final class SharedWorldHostingManager {
     private static final int GENERIC_AUTOSAVE_ANNOUNCE_THRESHOLD = 3;
     /** While a failure episode lasts, remind the host in chat this often so one scrolled-away line can't cost hours of play. */
     private static final long AUTOSAVE_REANNOUNCE_INTERVAL_MS = 30 * 60_000L;
-    // Socket-native (0.4.1): while the realtime channel is connected the
-    // coordinator renews the lease from socket keepalives (one probe per 90s,
-    // no HTTP needed) and settings/membership/deletion changes trigger
-    // immediate heartbeats via pushes, so the periodic live heartbeat is a
-    // pure safety net at five minutes. The 0.3.3 half-open caveat that pinned
-    // this at 60s is retired: the channel now enforces an ack-deadline, so
-    // "connected" implies inbound traffic within the last 45s and a half-open
-    // socket demotes itself to the 30s disconnected cadence within a minute.
-    private static final long PUSH_CONNECTED_HEARTBEAT_INTERVAL_MS = 300_000L;
+    // A connected realtime socket is not proof of this world's host authority.
+    // Keep an independent HTTP check inside the server's live lease window.
+    private static final long PUSH_CONNECTED_HEARTBEAT_INTERVAL_MS = 60_000L;
+    // The Rust live lease expires after 150s. Do not keep a locally playable
+    // world open indefinitely when HTTP authority cannot be confirmed.
+    private static final long LIVE_AUTHORITY_TIMEOUT_MS = 120_000L;
     // Local gamerule reads are free; only diffs go over HTTP. Decoupled from
     // the heartbeat so stretched heartbeats never delay gamerule persistence.
     private static final long GAMERULES_LOCAL_POLL_INTERVAL_MS = 5_000L;
@@ -101,6 +98,8 @@ public final class SharedWorldHostingManager {
     private volatile String hostPlayerUuid;
     private volatile boolean startupCancelRequested;
     private volatile boolean cancelLeaseReleaseSettled;
+    private boolean cancelLeaseReleaseStarted;
+    private String startupShutdownError;
     private volatile String publishedJoinTarget;
     private volatile CoordinatedRelease coordinatedRelease = CoordinatedRelease.NONE;
     private volatile long phaseStartedAt;
@@ -453,6 +452,15 @@ public final class SharedWorldHostingManager {
         if (driveHostConfirmation(now)) {
             return;
         }
+        if (HostLifecyclePolicy.shouldMaintainLiveLease(this.phase)
+                && this.coordinatedRelease == CoordinatedRelease.NONE
+                && this.lastHeartbeatAt > 0L
+                && now - this.lastHeartbeatAt >= LIVE_AUTHORITY_TIMEOUT_MS) {
+            LOGGER.warn("SharedWorld host authority not confirmed within safety window for {} (epoch={})",
+                    this.world.id(), this.runtimeEpoch);
+            handleHostAuthorityLost(heartbeatAuthorityLossMessage(null, false));
+            return;
+        }
         driveLiveLease(now);
         driveRunningLoop(now);
     }
@@ -469,11 +477,15 @@ public final class SharedWorldHostingManager {
             }
             return true;
         }
+        // A managed world must be closed before the backend can elect a new host.
+        startCancelledLeaseReleaseIfNeeded();
         if (this.cancelLeaseReleaseSettled) {
-            // No world remains and the lease release settled: cancellation is
-            // complete. Waiting for the release also stops an immediate re-host
-            // from reusing a lease whose release is still in flight.
+            String failure = this.startupShutdownError;
             resetState();
+            if (failure != null) {
+                this.errorMessage = failure;
+                setPhase(Phase.ERROR);
+            }
         }
         return true;
     }
@@ -520,6 +532,8 @@ public final class SharedWorldHostingManager {
         String joinTarget = E4mcDomainTracker.currentJoinTarget();
         if (link.sharedworld.integration.JoinTargetValidation.isValid(joinTarget)) {
             this.publishedJoinTarget = joinTarget;
+            LOGGER.info("SharedWorld publishing join target for {} (epoch={}, target={})",
+                    this.world.id(), this.runtimeEpoch, joinTarget);
             this.lastHeartbeatAt = 0L;
             this.lastHeartbeatAttemptAt = 0L;
             setPhase(Phase.CONFIRMING_HOST);
@@ -545,7 +559,9 @@ public final class SharedWorldHostingManager {
             fail(SharedWorldText.string("screen.sharedworld.hosting_confirm_timeout"), null);
             return true;
         }
-        if (shouldAttemptHeartbeat(now)) {
+        // An older target-less heartbeat can finish after domain acquisition.
+        // Retry publication at retry cadence, not at the normal keepalive cadence.
+        if (HostLifecyclePolicy.shouldAttemptConfirmation(now, this.lastHeartbeatAttemptAt, HEARTBEAT_RETRY_INTERVAL_MS)) {
             confirmHostSession(joinTarget);
         }
         return true;
@@ -857,19 +873,28 @@ public final class SharedWorldHostingManager {
         if (!isStartupCancelable()) {
             return;
         }
-        HostAttemptContext context = currentAttemptContext();
+        beginStartupShutdown(null);
+    }
+
+    private void beginStartupShutdown(String failure) {
+        this.startupShutdownError = failure;
         this.startupCancelRequested = true;
         this.cancelDisconnectIssued.set(false);
         this.pendingLocalChangesPrompt = null;
         this.startupAttemptId += 1L;
         invalidateAsyncOperations();
         setPhase(Phase.CANCELLING);
-
-        // Exactly one lease release. The tick loop finishes the cancellation:
-        // it forces the disconnect once that is safe and resets to IDLE only
-        // after the world is gone and the release settled.
         this.cancelLeaseReleaseSettled = false;
-        releaseHostLeaseAfterStartupCancel(context);
+        this.cancelLeaseReleaseStarted = false;
+        if (!this.clientWorldGate.isWorldOpen()) {
+            startCancelledLeaseReleaseIfNeeded();
+        }
+    }
+
+    private void startCancelledLeaseReleaseIfNeeded() {
+        if (this.cancelLeaseReleaseStarted) return;
+        this.cancelLeaseReleaseStarted = true;
+        releaseHostLeaseAfterStartupCancel(currentAttemptContext());
     }
 
     public Phase phase() {
@@ -1125,7 +1150,11 @@ public final class SharedWorldHostingManager {
             handleHostAuthorityLost(heartbeatAuthorityLossMessage(null, duringSnapshotUpload));
             return;
         }
-        this.lastHeartbeatAt = System.currentTimeMillis();
+        // Count from dispatch, not receipt, so a delayed HTTP response
+        // cannot artificially extend the local authority safety window.
+        this.lastHeartbeatAt = this.lastHeartbeatAttemptAt > 0L
+                ? Math.min(System.currentTimeMillis(), this.lastHeartbeatAttemptAt)
+                : System.currentTimeMillis();
         this.heartbeatIntervalMs = link.sharedworld.util.ServerPacing.clampSuggestedInterval(
                 runtime.suggestedHeartbeatIntervalMs(), HEARTBEAT_INTERVAL_MS, MAX_SUGGESTED_HEARTBEAT_INTERVAL_MS);
         this.autosaveIntervalMs = link.sharedworld.util.ServerPacing.clampSuggestedInterval(
@@ -1148,6 +1177,8 @@ public final class SharedWorldHostingManager {
             SharedWorldDevSessionBridge.setHostingSharedWorld(true, this.world.ownerUuid());
             this.events.onHostSessionLive(this.world.id(), this.world.name());
             setPhase(Phase.RUNNING);
+            LOGGER.info("SharedWorld host-live confirmed for {} (epoch={}, target={})",
+                    this.world.id(), this.runtimeEpoch, confirmedJoinTarget);
         }
         applyHeartbeatMemberships(runtime.memberships());
         this.gameRulesSync.applyHeartbeatSettings(runtime.settings(), runtime.settingsRevision());
@@ -1443,6 +1474,14 @@ public final class SharedWorldHostingManager {
         }
         HostAttemptContext context = currentAttemptContext();
         this.errorMessage = throwable == null ? message : message + " " + throwable.getMessage();
+        LOGGER.warn("SharedWorld host startup failed (phase={}, epoch={}): {}", this.phase, this.runtimeEpoch, this.errorMessage);
+        // These phases run after the managed integrated world has attached.
+        // Do not release the lease while that world is still open.
+        if (this.phase == Phase.PUBLISHING || this.phase == Phase.WAITING_FOR_E4MC
+                || this.phase == Phase.CONFIRMING_HOST) {
+            beginStartupShutdown(this.errorMessage);
+            return;
+        }
         invalidateAsyncOperations();
         setPhase(Phase.ERROR);
         if (context != null) {
@@ -1655,6 +1694,8 @@ public final class SharedWorldHostingManager {
         this.saveInFlight.set(0L);
         this.heartbeatInFlight.set(0L);
         this.startupCancelRequested = false;
+        this.cancelLeaseReleaseStarted = false;
+        this.startupShutdownError = null;
         this.cancelDisconnectIssued.set(false);
     }
 

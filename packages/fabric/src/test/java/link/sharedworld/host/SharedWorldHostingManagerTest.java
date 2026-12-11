@@ -857,7 +857,7 @@ final class SharedWorldHostingManagerTest {
         assertEquals(0, background.size());
 
         // Past the safety-net cadence the heartbeat still goes out.
-        driveLiveLease.invoke(manager, 1_000_000L + 5 * 60_000L + 1_000L);
+        driveLiveLease.invoke(manager, 1_000_000L + 60_000L + 1_000L);
         assertEquals(1, background.size());
     }
 
@@ -2080,17 +2080,76 @@ final class SharedWorldHostingManagerTest {
 
             background.runAll();
             mainThread.runAll();
-            assertEquals(1, leaseState.releaseCount());
-            // The lease release does not complete the cancellation while the
-            // world is still open.
+            assertEquals(0, leaseState.releaseCount(), "do not free the world while the old integrated server is open");
             assertEquals(SharedWorldHostingManager.Phase.CANCELLING, manager.phase());
 
-            // The disconnect finishes; the next tick completes the cancellation.
+            // The disconnect finishes; only then may the backend elect another host.
             gate.worldOpen = false;
+            manager.tick(null);
+            background.runAll();
+            mainThread.runAll();
             manager.tick(null);
 
             assertEquals(SharedWorldHostingManager.Phase.IDLE, manager.phase());
             assertEquals(1, leaseState.releaseCount());
+        }
+    }
+
+    @Test
+    void confirmationTimeoutClosesManagedWorldBeforeReleasingLease() throws Exception {
+        LeaseRuntimeState leaseState = new LeaseRuntimeState("world-1", 7L, "token-7", 90_000L);
+        try (HeartbeatTestServer server = new HeartbeatTestServer(leaseState)) {
+            ManualExecutor background = new ManualExecutor();
+            ManualExecutor mainThread = new ManualExecutor();
+            FakeClientWorldGate gate = new FakeClientWorldGate(true);
+            SharedWorldHostingManager manager = managerWithGate(apiClient(server.baseUrl()),
+                    new ManagedWorldStore(this.tempDir.resolve("managed-confirm-timeout")),
+                    background, mainThread, gate);
+            primeStartup(manager, world("world-1", "Handoff World"), 7L, SharedWorldHostingManager.StartupMode.NORMAL);
+            setField(manager, "phase", SharedWorldHostingManager.Phase.CONFIRMING_HOST);
+            setField(manager, "publishedJoinTarget", "join.example");
+            setField(manager, "phaseStartedAt", System.currentTimeMillis() - 91_000L);
+            manager.tick(null);
+            assertEquals(SharedWorldHostingManager.Phase.CANCELLING, manager.phase());
+            manager.tick(null);
+            assertEquals(1, gate.disconnectRequests);
+            background.runAll();
+            mainThread.runAll();
+            assertEquals(0, leaseState.releaseCount());
+            gate.worldOpen = false;
+            manager.tick(null);
+            background.runAll();
+            mainThread.runAll();
+            manager.tick(null);
+            assertEquals(1, leaseState.releaseCount());
+            assertEquals(SharedWorldHostingManager.Phase.ERROR, manager.phase());
+        }
+    }
+
+    @Test
+    void confirmationRetryPublishesTargetDespiteRecentTargetlessHeartbeat() throws Exception {
+        LeaseRuntimeState leaseState = new LeaseRuntimeState("world-1", 7L, "token-7", 90_000L);
+        try (HeartbeatTestServer server = new HeartbeatTestServer(leaseState)) {
+            ManualExecutor background = new ManualExecutor();
+            ManualExecutor mainThread = new ManualExecutor();
+            FakeClientWorldGate gate = new FakeClientWorldGate(true);
+            SharedWorldHostingManager manager = managerWithGate(apiClient(server.baseUrl()),
+                    new ManagedWorldStore(this.tempDir.resolve("managed-confirm-retry")),
+                    background, mainThread, gate);
+            primeStartup(manager, world("world-1", "Handoff World"), 7L, SharedWorldHostingManager.StartupMode.NORMAL);
+            setField(manager, "phase", SharedWorldHostingManager.Phase.CONFIRMING_HOST);
+            setField(manager, "publishedJoinTarget", "join.example");
+            long now = System.currentTimeMillis();
+            setField(manager, "phaseStartedAt", now - 2_000L);
+            setField(manager, "lastHeartbeatAt", now - 2_000L);
+            setField(manager, "lastHeartbeatAttemptAt", now - 2_000L);
+            manager.tick(null);
+            background.runAll();
+            mainThread.runAll();
+            assertEquals("join.example", leaseState.lastJoinTarget());
+            assertEquals("host-live", leaseState.phase());
+            assertEquals(SharedWorldHostingManager.Phase.RUNNING, manager.phase());
+            SharedWorldDevSessionBridge.clearHostingSession();
         }
     }
 

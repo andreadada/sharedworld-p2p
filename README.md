@@ -3,7 +3,7 @@
 Experimental fork of SharedWorld with incremental synchronization, self-hosted
 storage, and Forge 1.20.1 peer-assisted world sharing.
 
-**Status:** 0.5.6 development build. Automated checks and in-game validation are separate; use a disposable world until the combined fork passes a real two-client handoff test.
+**Status:** 0.5.7 development build. Automated checks and in-game validation are separate; use a disposable world until the combined fork passes a real two-client handoff test.
 
 - [Coolify deployment](deploy/coolify/README.md)
 - [Technical roadmap and current limitations](docs/P2P-ROADMAP.md)
@@ -135,6 +135,10 @@ The Minecraft client code is in `packages/fabric` (shared code plus loader-speci
 For mapping regressions, test with two distinct shared worlds and two clients: reconnect through a new e4mc address, swap hosts, restart both clients, visit multiple dimensions, and verify that each player's map and waypoint data remain attached to the correct world. Test ordinary singleplayer and unrelated multiplayer servers too. Do not silently overwrite legacy mapping data.
 
 Contributions are welcome.
+
+## Host authority and recovery (0.5.7)
+
+The confirmation phase now retries publishing the e4mc/custom endpoint without competing with target-less startup keepalives. Startup cancellation and post-open startup errors close the managed world before explicitly releasing its host lease. Live hosts independently check HTTP authority even when realtime appears connected, and exit if authority cannot be confirmed within the safety window. Unpublished local changes remain available for the existing conflict recovery flow; they are not silently merged. Update both clients and test the single-host handoff with a disposable world. These checks reduce split-brain risk but cannot make arbitrary network partitions or suspended clients perfectly synchronous.
 
 ## Compatibility with older builds
 
