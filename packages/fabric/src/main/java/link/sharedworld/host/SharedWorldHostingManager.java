@@ -469,7 +469,9 @@ public final class SharedWorldHostingManager {
         if (!this.startupCancelRequested) {
             return false;
         }
-        if (this.clientWorldGate.isWorldOpen()) {
+        // A cancelled queued open may never attach a level. The same
+        // abandonment probe used by OPENING_WORLD clears that stale intent.
+        if (this.clientWorldGate.isWorldOpen() && !this.clientWorldGate.hasAbandonedWorldOpen()) {
             // Disconnecting mid-world-open deadlocks the client; wait for the
             // level to attach before forcing the disconnect.
             if (this.clientWorldGate.isSafeToDisconnect() && this.cancelDisconnectIssued.compareAndSet(false, true)) {
@@ -491,8 +493,8 @@ public final class SharedWorldHostingManager {
     }
 
     private void driveStartupHeartbeat(long now) {
-        // host-starting must stay alive even before we have a join target, so startup heartbeats
-        // are driven independently from the publish/confirm sub-phases.
+        // Keep startup alive before we have a join target. CONFIRMING_HOST
+        // has its own exclusive driver; a target-less request must not steal it.
         if (shouldSendStartupHeartbeat() && shouldAttemptHeartbeat(now)) {
             heartbeat(null);
         }

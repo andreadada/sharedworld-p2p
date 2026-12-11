@@ -1331,7 +1331,8 @@ final class SharedWorldHostingManagerTest {
                 recoveryStore,
                 events(pendingReleaseRecovery),
                 backgroundExecutor,
-                mainThreadExecutor
+                mainThreadExecutor,
+                new FakeClientWorldGate(false)
         );
     }
 
@@ -2138,6 +2139,7 @@ final class SharedWorldHostingManagerTest {
                     background, mainThread, gate);
             primeStartup(manager, world("world-1", "Handoff World"), 7L, SharedWorldHostingManager.StartupMode.NORMAL);
             setField(manager, "phase", SharedWorldHostingManager.Phase.CONFIRMING_HOST);
+            setField(manager, "hostSessionGeneration", 1L);
             setField(manager, "publishedJoinTarget", "join.example");
             long now = System.currentTimeMillis();
             setField(manager, "phaseStartedAt", now - 2_000L);

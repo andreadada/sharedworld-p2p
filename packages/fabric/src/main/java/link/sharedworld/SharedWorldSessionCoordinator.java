@@ -498,6 +498,11 @@ public final class SharedWorldSessionCoordinator {
      * Authority source: The backend enter-session response.
      */
     private void handleEnterSession(Screen parent, String ownerUuid, String worldName, String previousJoinTarget, EnterSessionResponseDto result, boolean hostChangeFlow, boolean returnToSharedWorldMenu, RecoveryFingerprint resumedRecoveryFingerprint, SharedWorldHostingManager.StartupMode startupMode, boolean automaticTakeover) {
+        LOGGER.info("SharedWorld enter-session result: world={}, action={}, phase={}, epoch={}, targetPresent={}",
+                result.world() == null ? null : result.world().id(), result.action(),
+                result.runtime() == null ? null : result.runtime().phase(),
+                result.runtime() == null ? null : result.runtime().runtimeEpoch(),
+                result.runtime() != null && result.runtime().joinTarget() != null && !result.runtime().joinTarget().isBlank());
         if ("connect".equals(result.action())) {
             String target = result.runtime() != null ? result.runtime().joinTarget() : null;
             if (target != null && !target.isBlank()) {
@@ -666,6 +671,14 @@ public final class SharedWorldSessionCoordinator {
                 return;
             }
             state.consecutivePollFailures = 0;
+            if (observation != null && (!"wait".equals(observation.action())
+                    || !java.util.Objects.equals(state.lastRuntimeStatus == null ? null : state.lastRuntimeStatus.phase(),
+                            observation.runtime() == null ? null : observation.runtime().phase()))) {
+                LOGGER.info("SharedWorld waiting result: world={}, action={}, phase={}, epoch={}",
+                        state.worldId, observation.action(),
+                        observation.runtime() == null ? null : observation.runtime().phase(),
+                        observation.runtime() == null ? null : observation.runtime().runtimeEpoch());
+            }
             SharedWorldWaitingFlowLogic.PollDecision decision = SharedWorldWaitingFlowLogic.evaluateObservation(state.hostChangeFlow, observation);
             applyPollDecision(state, decision);
         });
