@@ -9,6 +9,21 @@ storage, and Forge 1.20.1 peer-assisted world sharing.
 - [Technical roadmap and current limitations](docs/P2P-ROADMAP.md)
 - [Builds and test reports](https://github.com/andreadada/sharedworld-p2p/actions)
 
+## Open-source engine and self-hosting
+
+This public MIT repository is the canonical home of the Minecraft client, shared
+protocol, synchronization engine, Rust backend and self-hosting deployment.
+You can build and run the complete self-hosted stack without a commercial
+account, subscription, or access to a private repository. Use your own storage
+and choose your own trusted backend URL in the client.
+
+- [Self-hosting instructions](deploy/coolify/README.md)
+- [Engine and managed-service boundary](docs/ENGINE-BOUNDARY.md)
+
+The optional hosted service is a separate distribution of the same engine.
+Commercial account management, billing, and operator infrastructure do not
+belong in this repository. Fixes to the shared client or engine belong here.
+
 ## In-game synchronization (Forge 1.20.1)
 
 Install the fork on both clients instead of the original SharedWorld jar (same

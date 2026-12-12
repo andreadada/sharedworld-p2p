@@ -32,7 +32,19 @@ pub fn create_storage_provider(
     repo: &Repository,
     http: reqwest::Client,
 ) -> Arc<RoutingStorageProvider> {
+    create_storage_provider_with_r2(config, repo, http, None)
+}
+
+/// Optional operator-supplied replacement for the R2/filesystem binding.
+/// The default constructor retains the local filesystem for self-hosting.
+pub fn create_storage_provider_with_r2(
+    config: &Arc<Config>,
+    repo: &Repository,
+    http: reqwest::Client,
+    managed_r2: Option<Arc<dyn StorageProvider>>,
+) -> Arc<RoutingStorageProvider> {
     Arc::new(RoutingStorageProvider {
+        managed_r2,
         default_provider: config.active_storage_provider,
         drive: drive::GoogleDriveStorageProvider::new(repo.clone(), config.clone(), http.clone()),
         s3: s3::S3StorageProvider::new(repo.clone(), http, config.signed_url_ttl_seconds),
@@ -49,6 +61,7 @@ pub struct RoutingStorageProvider {
     drive: drive::GoogleDriveStorageProvider,
     s3: s3::S3StorageProvider,
     fs: Arc<fs::FsStorageProvider>,
+    managed_r2: Option<Arc<dyn StorageProvider>>,
 }
 
 impl RoutingStorageProvider {
@@ -56,7 +69,10 @@ impl RoutingStorageProvider {
         match binding.provider {
             StorageProviderType::GoogleDrive => &self.drive,
             StorageProviderType::S3 => &self.s3,
-            StorageProviderType::R2 => self.fs.as_ref(),
+            StorageProviderType::R2 => match &self.managed_r2 {
+                Some(remote) => remote.as_ref(),
+                None => self.fs.as_ref(),
+            },
         }
     }
 
@@ -117,6 +133,10 @@ impl StorageProvider for RoutingStorageProvider {
 
     fn presign(&self, binding: &StorageBinding) -> Option<&dyn PresignCapable> {
         self.route(binding).presign(binding)
+    }
+
+    fn managed_download_signer(&self, binding: &StorageBinding) -> Option<Box<dyn ManagedDownloadSigner>> {
+        self.route(binding).managed_download_signer(binding)
     }
 
     fn manifest_doc_capable(&self, binding: &StorageBinding) -> bool {
@@ -298,6 +318,11 @@ pub trait TransferPresigner: Send + Sync {
     fn presign_get(&self, storage_key: &str) -> SignedBlobUrl;
 }
 
+/// Download-only signer: cannot mint PUT capabilities.
+pub trait ManagedDownloadSigner: Send + Sync {
+    fn sign_get(&self, storage_key: &str) -> Option<SignedBlobUrl>;
+}
+
 #[async_trait]
 pub trait StorageProvider: Send + Sync {
     /// The default provider for new unlinked worlds; NOT necessarily the
@@ -334,6 +359,8 @@ pub trait StorageProvider: Send + Sync {
         let _ = binding;
         None
     }
+    /// Managed operator storage: optional GET-only capabilities after membership checks.
+    fn managed_download_signer(&self, _binding: &StorageBinding) -> Option<Box<dyn ManagedDownloadSigner>> { None }
     /// Direct client transfers via presigned URLs; S3 only.
     fn presign(&self, binding: &StorageBinding) -> Option<&dyn PresignCapable> {
         let _ = binding;

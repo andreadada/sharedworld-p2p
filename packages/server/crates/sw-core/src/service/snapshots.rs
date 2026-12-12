@@ -1025,11 +1025,17 @@ pub async fn storage_keys_exist(
             return Ok(out);
         }
     }
+    // R2 can now be remote. Bound concurrent HEAD requests instead of
+    // serial round trips, while propagating failures (never treat outage as missing).
+    use futures::StreamExt as _;
+    let mut checks = futures::stream::iter(unique.into_iter().map(|key| async move {
+        let found = svc.storage_provider.exists(binding, &key).await?;
+        Ok::<_, crate::http_error::HttpError>((key, found))
+    })).buffer_unordered(8);
     let mut out = HashSet::new();
-    for key in unique {
-        if svc.storage_provider.exists(binding, &key).await? {
-            out.insert(key);
-        }
+    while let Some(result) = checks.next().await {
+        let (key, found) = result?;
+        if found { out.insert(key); }
     }
     Ok(out)
 }

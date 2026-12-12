@@ -272,6 +272,7 @@ async fn unreconstructable_pack_ids(
 enum PlanSigner {
     Backend,
     Presigned(Box<dyn crate::storage::TransferPresigner>),
+    ManagedDownload(Box<dyn crate::storage::ManagedDownloadSigner>),
 }
 
 impl PlanSigner {
@@ -289,7 +290,7 @@ impl PlanSigner {
         request_origin: Option<&str>,
     ) -> sw_contracts::SignedBlobUrl {
         match self {
-            PlanSigner::Backend => sign_upload_for_world(
+            PlanSigner::Backend | PlanSigner::ManagedDownload(_) => sign_upload_for_world(
                 svc,
                 world_id,
                 storage_key,
@@ -314,6 +315,8 @@ impl PlanSigner {
                 sign_download_for_world(svc, world_id, storage_key, player_uuid, request_origin)
             }
             PlanSigner::Presigned(p) => p.presign_get(storage_key),
+            PlanSigner::ManagedDownload(p) => p.sign_get(storage_key).unwrap_or_else(||
+                sign_download_for_world(svc, world_id, storage_key, player_uuid, request_origin)),
         }
     }
 }
@@ -507,6 +510,12 @@ pub async fn download_plan(
     let binding = svc.repository.get_world_storage_binding(world_id).await?;
     let provider = binding.as_ref().map(|b| b.provider).unwrap_or_else(|| svc.storage_provider.provider());
     let signer = match binding.as_ref() {
+        Some(b) if b.provider == StorageProviderType::R2 && ctx.client_at_least(0, 4, 0) => {
+            match svc.storage_provider.managed_download_signer(b) {
+                Some(signer) => PlanSigner::ManagedDownload(signer),
+                None => PlanSigner::Backend,
+            }
+        }
         Some(b) => resolve_plan_signer(svc, ctx, b).await?,
         None => PlanSigner::Backend,
     };
